@@ -50,11 +50,10 @@ and deep-learning models. These include:
 - RBF Support Vector Machine (SVM)
 - Random Forest
 - Multilayer Perceptron (MLP)
-- 1D CNN
+- 2D CNN
 - BiLSTM
-- CNN-BiLSTM
 - InceptionTime
-- ResNet-based 1D ECG classification
+- ResNet18
 
 The availability and configuration of individual experiments should be
 checked in the `experiments/` directory.
