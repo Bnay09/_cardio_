@@ -1,0 +1,37 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.ipynb_checkpoints/
+data/raw/
+outputs/datasets/
+outputs/models/
+outputs/figures/
+outputs/logs/
+*.joblib
+*.pth
+*.pt
+*.ckpt
+
+# ECG datasets and generated arrays
+outputs/datasets/
+*.npy
+*.npz
+
+# Trained models and checkpoints
+outputs/models/
+*.joblib
+*.pth
+*.pt
+*.ckpt
+*.pkl
+
+# Local environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.env
+
+# Generated experiment outputs
+outputs/

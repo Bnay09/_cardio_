@@ -1,0 +1,2 @@
+model,test_samples,features,threshold,accuracy,macro_f1,weighted_f1,abnormal_precision,abnormal_sensitivity,normal_specificity,roc_auc,average_precision,TN,FP,FN,TP,inference_seconds_median_of_3,inference_ms_per_beat,artifact_size_MB,trainable_parameters
+MLP,49294,357,0.41367587447166443,0.856716841806305,0.6825773723617536,0.8694466559430724,0.3701786176546725,0.5655526992287918,0.8900015823857856,0.8287590237260376,0.5648156778247078,39371,4866,2197,2860,0.06740840000566095,0.0013674767721357762,0.8446941375732422,54145

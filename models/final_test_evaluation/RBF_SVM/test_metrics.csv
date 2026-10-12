@@ -1,0 +1,2 @@
+model,test_samples,features,threshold,accuracy,macro_f1,weighted_f1,abnormal_precision,abnormal_sensitivity,normal_specificity,roc_auc,average_precision,TN,FP,FN,TP,inference_seconds_median_of_3,inference_ms_per_beat,artifact_size_MB,support_vectors
+RBF_SVM,49294,357,0.0,0.9319186919300524,0.7841459735732996,0.9260999554596716,0.7464503042596349,0.5093929207039747,0.9802201776793182,0.9245576354687114,0.7079749247998074,43362,875,2481,2576,12.346371299994644,0.2504639773602192,3.0982465744018555,1129
