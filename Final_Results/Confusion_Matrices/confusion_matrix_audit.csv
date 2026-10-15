@@ -1,0 +1,15 @@
+task,model,test_beats,accuracy,macro_f1,matrix_csv
+binary,RBF_SVM,41889,0.8877270882570604,0.7092346532575946,binary_RBF_SVM_counts.csv
+binary,Random_Forest,41889,0.8566926878178042,0.6994260439114603,binary_Random_Forest_counts.csv
+binary,MLP,41889,0.8056530354030891,0.6882809661879783,binary_MLP_counts.csv
+binary,2D_CNN_STFT,41889,0.92451478908544,0.7834460587132454,binary_2D_CNN_STFT_counts.csv
+binary,InceptionTime,41889,0.7795125211869465,0.6649980442976877,binary_InceptionTime_counts.csv
+binary,ResNet18_1D,41889,0.7846451335672849,0.615307604683599,binary_ResNet18_1D_counts.csv
+binary,BiLSTM,41889,0.7366611759650505,0.5746966447829011,binary_BiLSTM_counts.csv
+three_class,RBF_SVM,41889,0.830480555754494,0.4945654005732094,three_class_RBF_SVM_counts.csv
+three_class,Random_Forest,41889,0.8525627252978109,0.4882853264698155,three_class_Random_Forest_counts.csv
+three_class,MLP,41889,0.7870801403709804,0.4321136466672244,three_class_MLP_counts.csv
+three_class,2D_CNN_STFT,41889,0.8720905249588198,0.5616742328490278,three_class_2D_CNN_STFT_counts.csv
+three_class,InceptionTime,41889,0.6639929337057462,0.38805816872194826,three_class_InceptionTime_counts.csv
+three_class,ResNet18_1D,41889,0.78469287879873,0.48313676236520936,three_class_ResNet18_1D_counts.csv
+three_class,BiLSTM,41889,0.8095203991501349,0.4548543860192027,three_class_BiLSTM_counts.csv

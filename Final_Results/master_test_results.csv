@@ -1,0 +1,13 @@
+﻿"Task","Model","TestSamples","Accuracy_pct","MacroF1_pct","WeightedF1_pct","NormalSensitivity_pct","AbnormalSensitivity_pct","S_Sensitivity_pct","V_Sensitivity_pct","AbnormalPrecision_pct","ROC_AUC","AveragePrecision","Inference_ms_per_beat","ArtifactSize_MB","Parameters","ModelComplexity","Notes"
+"Binary","MLP","49294","85.67","68.26","86.94","89.00","56.56","","","","0.8288","0.5648","1.3675","0.845","54145","","357 features"
+"Binary","Random Forest","49294","82.02","66.04","84.56","83.91","65.45","","","","0.8810","0.6661","9.3059","9.698","","126092 tree nodes","357 features"
+"Binary","RBF-SVM","49294","93.19","78.41","92.61","98.02","50.94","","","","0.9246","0.7080","250.4640","3.098","","1129 support vectors","357 features"
+"Binary","2D CNN with STFT","","92.45","78.34","","98.36","49.01","","","","","","","60674","","Verify test population; STFT transformation excluded from reported latency",
+"Binary","InceptionTime","","77.95","66.50","","77.49","81.34","","","","","","","118786","","Verify test population",
+"Binary","1D ResNet18","","78.46","61.53","","82.26","50.59","","","","","","","964226","","Verify test population",
+"Three-class","MLP + RR","41889","66.49","44.64","","66.12","","23.88","94.56","","","","","","","Shared test set",
+"Three-class","Random Forest + RR","41889","88.99","54.14","","93.16","","0.39","90.73","","","","","","","Shared test set",
+"Three-class","RBF-SVM + RR","41889","87.09","61.67","","89.78","","25.54","90.76","","","","","","","Shared test set",
+"Three-class","2D CNN with STFT","41889","87.21","56.17","","92.27","","7.55","73.76","","","","","60674","","Shared test set",
+"Three-class","InceptionTime","41889","66.40","38.81","","68.82","","2.61","74.35","","","","","118786","","Shared test set",
+"Three-class","1D ResNet18","41889","78.47","48.31","","80.78","","6.66","92.23","","","","","964226","","Shared test set",
