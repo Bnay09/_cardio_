@@ -1,0 +1,2 @@
+n_ds2_beats,ds2_total_hours,post_r_ms,rr_next_median_ms,rr_next_iqr_lo_ms,rr_next_iqr_hi_ms,extra_delay_mean_ms,extra_delay_median_ms,extra_delay_iqr_lo_ms,extra_delay_iqr_hi_ms,extra_delay_p90_ms,extra_delay_p95_ms,pct_zero_extra_delay
+41889,9.027777777777779,600.0,722.2222290039062,625.0,872.2222290039062,186.25819396972656,122.22222900390625,25.0,272.22222900390625,433.333251953125,536.111083984375,21.32302036334121

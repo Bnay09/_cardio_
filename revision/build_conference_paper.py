@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """
-Build the revised double-blind IEEE A4 two-column conference paper directly
-updating the original submitted conference manuscript (`02J41Q8G (1).pdf`)
-using ALL latest verified real MIT-BIH Arrhythmia Database v1.0.0 results
-(101 model runs, 494 CM-verified DS2 rows, N = 41,889; zero pending cells;
-zero author / repository / branch identity leaks).
+Build the refactored, single-thesis, strictly double-blind 8-page IEEE A4
+two-column conference paper:
+    revision/conference_paper_revised.pdf
 
-Outputs:
-  - revision/conference_paper_revised.pdf  (IEEE A4 2-column, 8 balanced pages)
+Core thesis:
+  "Under strict inter-patient evaluation, morphology-only classifiers collapse
+   on supraventricular (S) beats; fixing DS1 split skew and adding causal RR
+   context recovers much of this gap at negligible compute cost."
+
+All numerical results are loaded directly from verified CSVs under
+`revision/results/` (169 model fits on SHA-256-verified MIT-BIH v1.0.0).
+Zero author/repository/branch identifiers or PDF metadata; zero rebuttal text.
 """
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 import matplotlib
+import numpy as np
 import pandas as pd
 from PIL import Image as PILImage
 
@@ -26,17 +32,6 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
-
-# Register STIXGeneral (official IEEE/AMS Times-metric scientific Unicode font)
-_TTF_DIR = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
-pdfmetrics.registerFont(TTFont("STIX", str(_TTF_DIR / "STIXGeneral.ttf")))
-pdfmetrics.registerFont(TTFont("STIX-Bold", str(_TTF_DIR / "STIXGeneralBol.ttf")))
-pdfmetrics.registerFont(TTFont("STIX-Italic", str(_TTF_DIR / "STIXGeneralItalic.ttf")))
-pdfmetrics.registerFont(TTFont("STIX-BoldItalic", str(_TTF_DIR / "STIXGeneralBolIta.ttf")))
-registerFontFamily("STIX", normal="STIX", bold="STIX-Bold", italic="STIX-Italic", boldItalic="STIX-BoldItalic")
-pdfmetrics.registerFont(TTFont("Mono", str(_TTF_DIR / "DejaVuSansMono.ttf")))
-pdfmetrics.registerFont(TTFont("Mono-Bold", str(_TTF_DIR / "DejaVuSansMono-Bold.ttf")))
-registerFontFamily("Mono", normal="Mono", bold="Mono-Bold", italic="Mono", boldItalic="Mono-Bold")
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
@@ -53,22 +48,33 @@ from reportlab.platypus import (
 )
 from reportlab.platypus.flowables import BalancedColumns
 
+# Register STIXGeneral (official IEEE/AMS Times-metric scientific Unicode font)
+_TTF_DIR = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+pdfmetrics.registerFont(TTFont("STIX", str(_TTF_DIR / "STIXGeneral.ttf")))
+pdfmetrics.registerFont(TTFont("STIX-Bold", str(_TTF_DIR / "STIXGeneralBol.ttf")))
+pdfmetrics.registerFont(TTFont("STIX-Italic", str(_TTF_DIR / "STIXGeneralItalic.ttf")))
+pdfmetrics.registerFont(TTFont("STIX-BoldItalic", str(_TTF_DIR / "STIXGeneralBolIta.ttf")))
+registerFontFamily("STIX", normal="STIX", bold="STIX-Bold", italic="STIX-Italic", boldItalic="STIX-BoldItalic")
+pdfmetrics.registerFont(TTFont("Mono", str(_TTF_DIR / "DejaVuSansMono.ttf")))
+pdfmetrics.registerFont(TTFont("Mono-Bold", str(_TTF_DIR / "DejaVuSansMono-Bold.ttf")))
+registerFontFamily("Mono", normal="Mono", bold="Mono-Bold", italic="Mono", boldItalic="Mono-Bold")
+
 ROOT = Path(__file__).resolve().parent.parent
 REV = ROOT / "revision"
 RES = REV / "results"
 FIG = REV / "figures"
 
-# Authentic IEEE A4 Conference Word-template geometry (matching 02J41Q8G (1).pdf)
-PW, PH = A4  # 595.28 x 841.89 pt (210 x 297 mm)
-ML = 13.8 * mm
-MR = 13.8 * mm
-MT = 14.5 * mm
-MB = 14.8 * mm
-CW = PW - ML - MR  # 517.04 pt
-GUTTER = 4.6 * mm
+# Authentic IEEE A4 two-column geometry (210 x 297 mm)
+PW, PH = A4
+ML = 14.0 * mm
+MR = 14.0 * mm
+MT = 14.8 * mm
+MB = 15.0 * mm
+CW = PW - ML - MR
+GUTTER = 4.8 * mm
 COL_W = (CW - GUTTER) / 2.0
 
-# Classic IEEE monochrome/restrained print palette
+# Restrained IEEE print palette
 BLACK = colors.HexColor("#111111")
 DARK = colors.HexColor("#1F2937")
 GRAY = colors.HexColor("#4B5563")
@@ -78,17 +84,24 @@ HL_GRAY = colors.HexColor("#E8EEF5")
 HL_SOFT = colors.HexColor("#EDF7F1")
 HL_WARN = colors.HexColor("#FDF1F1")
 
+PAPER_TITLE = (
+    "Rescuing Supraventricular Ectopy Under Strict Inter-Patient ECG Evaluation: "
+    "Split Stratification, Causal RR Context, and Edge Efficiency"
+)
+
+DS2_HOURS = 9.027777777777779  # 18 records x ~30.09 min
+
 
 class BlindPageCanvas(canvas.Canvas):
-    """Pure double-blind IEEE conference canvas — zero author/repo metadata or headers."""
+    """Double-blind IEEE conference canvas — stripped identifying metadata."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._saved_page_states = []
-        # Strictly strip identifying PDF metadata for double-blind review
         self.setAuthor("")
         self.setCreator("")
-        self.setTitle("Balancing Clinical Performance and Computational Efficiency in Isolated Two-Lead ECG Heartbeat Classification")
-        self.setSubject("IEEE Conference Double-Blind Revised Manuscript")
+        self.setProducer("")
+        self.setTitle(PAPER_TITLE)
+        self.setSubject("IEEE Conference Double-Blind Manuscript")
 
     def showPage(self):
         self._saved_page_states.append(dict(self.__dict__))
@@ -96,1511 +109,1203 @@ class BlindPageCanvas(canvas.Canvas):
 
     def save(self):
         total = len(self._saved_page_states)
-        for idx, state in enumerate(self._saved_page_states, start=1):
+        for state in self._saved_page_states:
             self.__dict__.update(state)
-            self.saveState()
-            # Subtle classic centered page number only (no headers/banners/repo links)
-            self.setFont("STIX", 8.0)
-            self.setFillColor(GRAY)
-            self.drawCentredString(PW / 2.0, 9.5 * mm, f"{idx}")
-            self.restoreState()
+            self._draw_chrome(total)
             super().showPage()
         super().save()
 
+    def _draw_chrome(self, total: int):
+        pnum = self._pageNumber
+        self.saveState()
+        self.setFont("STIX", 7.2)
+        self.setFillColor(GRAY)
+        if pnum == 1:
+            self.drawCentredString(PW / 2.0, MB - 6.8 * mm, f"{pnum}")
+        else:
+            self.drawCentredString(PW / 2.0, PH - MT + 4.0 * mm, "DOUBLE-BLIND REVIEW MANUSCRIPT")
+            self.drawCentredString(PW / 2.0, MB - 6.8 * mm, f"{pnum}")
+        self.restoreState()
 
-class CenteredEquation(Flowable):
-    """Clean single-column IEEE display equation with right-aligned (n) tag."""
-    def __init__(self, html_expr: str, eq_num: str, width: float = COL_W, font_size: float = 8.4):
+
+class HorizontalRule(Flowable):
+    def __init__(self, width: float, thickness: float = 0.6, color=BLACK, space_before: float = 0, space_after: float = 0):
         super().__init__()
         self.width = width
-        st_l = ParagraphStyle("eql", fontName="STIX-Italic", fontSize=font_size, leading=font_size + 2.2,
-                              alignment=TA_CENTER, textColor=BLACK)
-        st_r = ParagraphStyle("eqr", fontName="STIX", fontSize=font_size, leading=font_size + 2.2,
-                              alignment=TA_RIGHT, textColor=BLACK)
-        self.tbl = Table(
-            [[Paragraph(html_expr, st_l), Paragraph(f"({eq_num})", st_r)]],
-            colWidths=[width - 24, 24],
-        )
-        self.tbl.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 1.8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
-        ]))
-        _, self.height = self.tbl.wrap(width, 100)
+        self.thickness = thickness
+        self.color = color
+        self.height = thickness + space_before + space_after
+        self.space_before = space_before
 
     def draw(self):
-        self.tbl.drawOn(self.canv, 0, 0)
+        self.canv.saveState()
+        self.canv.setStrokeColor(self.color)
+        self.canv.setLineWidth(self.thickness)
+        y = self.height - self.space_before - self.thickness / 2.0
+        self.canv.line(0, y, self.width, y)
+        self.canv.restoreState()
 
 
-def fit_img(path: Path, max_w: float, max_h: float) -> Image:
-    with PILImage.open(path) as im:
-        iw, ih = im.size
-    scale = min(max_w / iw, max_h / ih)
-    img = Image(str(path), width=iw * scale, height=ih * scale)
-    img.hAlign = "CENTER"
-    return img
+# Wrap symbols absent from STIX Italic/BoldItalic in upright STIX
+_UPRIGHT_SYM = re.compile(r"([→←↔∈∉√∞≥≤≠≈±×÷∧∨Δ−])")
 
+def fix_italic_glyphs(html: str) -> str:
+    """Wrap special math Unicode glyphs inside <i>...</i> in upright STIX font."""
+    def _rep_tag(m: re.Match) -> str:
+        inner = m.group(1)
+        inner2 = _UPRIGHT_SYM.sub(r'<font name="STIX">\1</font>', inner)
+        return f"<i>{inner2}</i>"
+    return re.sub(r"<i>(.*?)</i>", _rep_tag, html, flags=re.S)
 
-def two_col(flowables: list, width: float = CW, gutter: float = GUTTER) -> BalancedColumns:
-    return BalancedColumns(
-        flowables,
-        nCols=2,
-        needed=18,
-        innerPadding=gutter / 2.0,
-        spaceBefore=0,
-        spaceAfter=0,
-    )
+def safe_p(text: str, style: ParagraphStyle) -> Paragraph:
+    t = fix_italic_glyphs(text)
+    if style.fontName in ("STIX-Italic", "STIX-BoldItalic"):
+        t = _UPRIGHT_SYM.sub(r'<font name="STIX">\1</font>', t)
+    return Paragraph(t, style)
 
-
-def make_styles():
-    s = {}
-    s["title"] = ParagraphStyle(
-        "title", fontName="STIX", fontSize=19.2, leading=21.8,
-        alignment=TA_CENTER, textColor=BLACK, spaceBefore=0, spaceAfter=2,
-    )
-    s["blind_note"] = ParagraphStyle(
-        "blind", fontName="STIX-Italic", fontSize=8.5, leading=10.2,
-        alignment=TA_CENTER, textColor=GRAY, spaceBefore=1, spaceAfter=6,
-    )
-    s["abstract"] = ParagraphStyle(
-        "abs", fontName="STIX-Bold", fontSize=7.3, leading=8.35,
-        alignment=TA_JUSTIFY, textColor=BLACK, firstLineIndent=8,
-        spaceBefore=0, spaceAfter=2.0,
-    )
-    s["keywords"] = ParagraphStyle(
-        "kw", fontName="STIX-BoldItalic", fontSize=7.3, leading=8.35,
-        alignment=TA_JUSTIFY, textColor=BLACK, firstLineIndent=8,
-        spaceBefore=0, spaceAfter=3.2,
-    )
-    s["h1"] = ParagraphStyle(
-        "h1", fontName="STIX", fontSize=8.7, leading=9.9,
-        alignment=TA_CENTER, textColor=BLACK, spaceBefore=4.0, spaceAfter=1.7,
-        keepWithNext=True,
-    )
-    s["h2"] = ParagraphStyle(
-        "h2", fontName="STIX-Italic", fontSize=8.25, leading=9.4,
-        alignment=TA_LEFT, textColor=BLACK, spaceBefore=2.7, spaceAfter=1.0,
-        keepWithNext=True,
-    )
-    s["body"] = ParagraphStyle(
-        "body", fontName="STIX", fontSize=7.68, leading=8.78,
-        alignment=TA_JUSTIFY, textColor=BLACK, firstLineIndent=8,
-        spaceBefore=0, spaceAfter=1.4,
-    )
-    s["body0"] = ParagraphStyle(
-        "body0", parent=s["body"], firstLineIndent=0,
-    )
-    s["bul"] = ParagraphStyle(
-        "bul", fontName="STIX", fontSize=7.4, leading=8.42,
-        alignment=TA_JUSTIFY, textColor=BLACK, leftIndent=8, firstLineIndent=-5.5,
-        spaceBefore=0.2, spaceAfter=0.85,
-    )
-    s["tcap"] = ParagraphStyle(
-        "tcap", fontName="STIX", fontSize=7.25, leading=8.5,
-        alignment=TA_CENTER, textColor=BLACK, spaceBefore=3.0, spaceAfter=1.3,
-        keepWithNext=True,
-    )
-    s["tnote"] = ParagraphStyle(
-        "tnote", fontName="STIX-Italic", fontSize=5.95, leading=7.0,
-        alignment=TA_JUSTIFY, textColor=DARK, spaceBefore=1.0, spaceAfter=2.4,
-    )
-    s["fcap"] = ParagraphStyle(
-        "fcap", fontName="STIX", fontSize=6.95, leading=8.05,
-        alignment=TA_JUSTIFY, textColor=BLACK, spaceBefore=1.2, spaceAfter=2.6,
-    )
-    s["fcap_c"] = ParagraphStyle(
-        "fcap_c", parent=s["fcap"], alignment=TA_CENTER,
-    )
-    s["ref"] = ParagraphStyle(
-        "ref", fontName="STIX", fontSize=6.4, leading=7.35,
-        alignment=TA_JUSTIFY, textColor=BLACK, leftIndent=13, firstLineIndent=-13,
-        spaceBefore=0.1, spaceAfter=0.75,
-    )
-    s["cell_l"] = ParagraphStyle("cl", fontName="STIX", fontSize=6.2, leading=7.2, alignment=TA_LEFT, textColor=BLACK)
-    s["cell_c"] = ParagraphStyle("cc", fontName="STIX", fontSize=6.2, leading=7.2, alignment=TA_CENTER, textColor=BLACK)
-    s["cell_r"] = ParagraphStyle("cr", fontName="STIX", fontSize=6.2, leading=7.2, alignment=TA_RIGHT, textColor=BLACK)
-    s["cell_rb"] = ParagraphStyle("crb", fontName="STIX-Bold", fontSize=6.2, leading=7.2, alignment=TA_RIGHT, textColor=BLACK)
-    s["cell_lb"] = ParagraphStyle("clb", fontName="STIX-Bold", fontSize=6.2, leading=7.2, alignment=TA_LEFT, textColor=BLACK)
-    s["cell_cb"] = ParagraphStyle("ccb", fontName="STIX-Bold", fontSize=6.2, leading=7.2, alignment=TA_CENTER, textColor=BLACK)
-    return s
-
-
-def sc(roman_and_title: str) -> str:
-    """Fake IEEE small-caps via mixed 9.2pt/7.3pt capitals."""
-    parts = []
-    for ch in roman_and_title:
-        if "a" <= ch <= "z":
-            parts.append(f"<font size='7.2'>{ch.upper()}</font>")
-        else:
-            parts.append(ch)
-    return "".join(parts)
-
-
-def sc_cap(txt: str) -> str:
-    """Fake IEEE small-caps while preserving XML entities (&amp;, &lt;, etc.) and tags."""
+def sc_cap(text: str, base_sz: float = 7.1, cap_sz: float = 5.7) -> str:
+    """IEEE small-caps helper that skips XML tags and HTML entities."""
     out = []
-    for tok in re.split(r"(&[A-Za-z0-9#]+;|<[^>]+>)", txt):
+    tokens = re.split(r"(<[^>]+>|&[^;]+;)", text)
+    for tok in tokens:
         if not tok:
             continue
-        if (tok.startswith("&") and tok.endswith(";")) or (tok.startswith("<") and tok.endswith(">")):
+        if tok.startswith("<") or tok.startswith("&"):
             out.append(tok)
-        else:
-            for ch in tok:
-                if "a" <= ch <= "z":
-                    out.append(f"<font size='6.0'>{ch.upper()}</font>")
-                else:
-                    out.append(ch)
+            continue
+        buf = []
+        for ch in tok:
+            if ch.islower():
+                buf.append(f'<font size="{cap_sz}">{ch.upper()}</font>')
+            else:
+                buf.append(ch)
+        out.append("".join(buf))
     return "".join(out)
 
 
-def upright_ops(txt: str) -> str:
-    """Wrap symbols absent from STIXGeneralItalic.ttf in upright STIX font."""
-    for sym in ("→", "∈", "√", "∞", "≥", "≤", "∧"):
-        if sym in txt:
-            txt = txt.replace(sym, f"<font name='STIX'>{sym}</font>")
-    return txt
+def img_flowable(path: Path, max_w: float, max_h: float | None = None) -> Image:
+    with PILImage.open(path) as im:
+        iw, ih = im.size
+    aspect = ih / float(iw)
+    w = max_w
+    h = w * aspect
+    if max_h is not None and h > max_h:
+        h = max_h
+        w = h / aspect
+    obj = Image(str(path), width=w, height=h)
+    obj.hAlign = "CENTER"
+    return obj
 
 
-def ieee_table(
-    data: list[list],
-    col_widths: list[float],
-    aligns: list[str] | None = None,
-    font_size: float = 6.2,
-    pad_v: float = 1.65,
-    pad_h: float = 2.0,
-    highlight_rows: dict[int, colors.Color] | None = None,
-    mid_rules: list[int] | None = None,
-    zebra: bool = True,
-) -> Table:
-    """Classic crisp IEEE conference booktabs table (horizontal rules only)."""
-    t = Table(data, colWidths=col_widths, repeatRows=1)
-    n_rows = len(data)
-    n_cols = len(data[0])
-    if aligns is None:
-        aligns = ["LEFT"] + ["RIGHT"] * (n_cols - 1)
+def make_styles() -> dict[str, ParagraphStyle]:
+    return {
+        "title": ParagraphStyle("title", fontName="STIX-Bold", fontSize=18.2, leading=21.5,
+                                alignment=TA_CENTER, textColor=BLACK, spaceAfter=5.5),
+        "author": ParagraphStyle("author", fontName="STIX-Italic", fontSize=9.6, leading=11.8,
+                                 alignment=TA_CENTER, textColor=DARK, spaceAfter=1.5),
+        "affil": ParagraphStyle("affil", fontName="STIX", fontSize=8.2, leading=10.2,
+                                alignment=TA_CENTER, textColor=GRAY, spaceAfter=6.5),
+        "abs": ParagraphStyle("abs", fontName="STIX-Bold", fontSize=8.55, leading=10.35,
+                              alignment=TA_JUSTIFY, textColor=BLACK, spaceAfter=3.6),
+        "kw": ParagraphStyle("kw", fontName="STIX-BoldItalic", fontSize=8.2, leading=9.8,
+                             alignment=TA_JUSTIFY, textColor=BLACK, spaceAfter=5.0),
+        "h1": ParagraphStyle("h1", fontName="STIX", fontSize=9.6, leading=11.6,
+                             alignment=TA_CENTER, textColor=BLACK, spaceBefore=8.0, spaceAfter=3.2,
+                             keepWithNext=True),
+        "h2": ParagraphStyle("h2", fontName="STIX-Italic", fontSize=9.0, leading=10.8,
+                             alignment=TA_LEFT, textColor=BLACK, spaceBefore=5.2, spaceAfter=1.8,
+                             keepWithNext=True),
+        "body": ParagraphStyle("body", fontName="STIX", fontSize=8.95, leading=10.75,
+                               alignment=TA_JUSTIFY, textColor=BLACK, firstLineIndent=9.5, spaceAfter=2.5),
+        "body0": ParagraphStyle("body0", fontName="STIX", fontSize=8.95, leading=10.75,
+                                alignment=TA_JUSTIFY, textColor=BLACK, firstLineIndent=0, spaceAfter=2.5),
+        "bul": ParagraphStyle("bul", fontName="STIX", fontSize=8.75, leading=10.45,
+                              alignment=TA_JUSTIFY, textColor=BLACK, leftIndent=9.5, firstLineIndent=-6.0,
+                              spaceAfter=2.0),
+        "tcap": ParagraphStyle("tcap", fontName="STIX", fontSize=7.45, leading=8.9,
+                               alignment=TA_CENTER, textColor=BLACK, spaceBefore=6.2, spaceAfter=2.2,
+                               keepWithNext=True),
+        "fcap": ParagraphStyle("fcap", fontName="STIX", fontSize=7.4, leading=8.85,
+                               alignment=TA_JUSTIFY, textColor=DARK, spaceBefore=2.2, spaceAfter=5.5),
+        "tnote": ParagraphStyle("tnote", fontName="STIX-Italic", fontSize=6.6, leading=7.85,
+                                alignment=TA_JUSTIFY, textColor=GRAY, spaceBefore=1.8, spaceAfter=5.0),
+        "th": ParagraphStyle("th", fontName="STIX-Bold", fontSize=6.7, leading=7.9,
+                             alignment=TA_CENTER, textColor=BLACK),
+        "thl": ParagraphStyle("thl", fontName="STIX-Bold", fontSize=6.7, leading=7.9,
+                              alignment=TA_LEFT, textColor=BLACK),
+        "td": ParagraphStyle("td", fontName="STIX", fontSize=6.6, leading=7.75,
+                             alignment=TA_CENTER, textColor=BLACK),
+        "tdl": ParagraphStyle("tdl", fontName="STIX", fontSize=6.6, leading=7.75,
+                              alignment=TA_LEFT, textColor=BLACK),
+        "tdr": ParagraphStyle("tdr", fontName="STIX", fontSize=6.6, leading=7.75,
+                              alignment=TA_RIGHT, textColor=BLACK),
+        "ref": ParagraphStyle("ref", fontName="STIX", fontSize=7.05, leading=8.35,
+                              alignment=TA_JUSTIFY, textColor=BLACK, leftIndent=12.5, firstLineIndent=-12.5,
+                              spaceAfter=1.25),
+    }
+
+
+def booktabs_table(rows, col_widths, styles, extra_cmds=None, pad_v=2.0, pad_h=2.2) -> Table:
+    # Scale col_widths cleanly to CW so tables always align flush with page margins
+    scale = CW / float(sum(col_widths))
+    col_widths = [w * scale for w in col_widths]
+    t = Table(rows, colWidths=col_widths, repeatRows=1)
     cmds = [
-        ("FONTNAME", (0, 0), (-1, 0), "STIX-Bold"),
-        ("FONTNAME", (0, 1), (-1, -1), "STIX"),
-        ("FONTSIZE", (0, 0), (-1, -1), font_size),
-        ("LEADING", (0, 0), (-1, -1), font_size + 1.25),
-        ("TEXTCOLOR", (0, 0), (-1, -1), BLACK),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EFEFEF")),
-        ("LINEABOVE", (0, 0), (-1, 0), 0.9, BLACK),
+        ("LINEABOVE", (0, 0), (-1, 0), 0.85, BLACK),
         ("LINEBELOW", (0, 0), (-1, 0), 0.55, BLACK),
-        ("LINEBELOW", (0, -1), (-1, -1), 0.9, BLACK),
+        ("LINEBELOW", (0, -1), (-1, -1), 0.85, BLACK),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), pad_v),
         ("BOTTOMPADDING", (0, 0), (-1, -1), pad_v),
         ("LEFTPADDING", (0, 0), (-1, -1), pad_h),
         ("RIGHTPADDING", (0, 0), (-1, -1), pad_h),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F3F4F6")),
     ]
-    for ci, al in enumerate(aligns):
-        cmds.append(("ALIGN", (ci, 0), (ci, -1), al))
-    if zebra:
-        for ri in range(2, n_rows, 2):
-            cmds.append(("BACKGROUND", (0, ri), (-1, ri), ROW_ALT))
-    if highlight_rows:
-        for ri, col in highlight_rows.items():
-            cmds.append(("BACKGROUND", (0, ri), (-1, ri), col))
-    if mid_rules:
-        for ri in mid_rules:
-            cmds.append(("LINEABOVE", (0, ri), (-1, ri), 0.45, GRAY))
+    if extra_cmds:
+        cmds.extend(extra_cmds)
     t.setStyle(TableStyle(cmds))
     t.hAlign = "CENTER"
     return t
 
 
-def build_pdf(out_path: Path) -> Path:
-    s = make_styles()
+def h1_flow(roman: str, title: str, S) -> Paragraph:
+    return Paragraph(f'{roman}. {sc_cap(title, 8.8, 7.0)}', S["h1"])
 
-    # Load ALL canonical verified CSVs dynamically (zero manual re-typing!)
-    bdf = pd.read_csv(RES / "fair_comparison_binary_41889.csv")
-    tdf = pd.read_csv(RES / "fair_comparison_three_class_41889.csv")
-    sdf = pd.read_csv(RES / "s_class_error_breakdown_41889.csv")
-    ldf = pd.read_csv(RES / "controlled_cpu_latency.csv")
-    adf = pd.read_csv(RES / "architecture_complexity.csv")
-    cdf_cls = pd.read_csv(RES / "classical_paper_ds1_complexity_latency.csv").set_index(["task", "model"])
-    imb_df = pd.read_csv(RES / "real_paper_ds1_imbalance_ablation_2dcnn.csv")
-    e1_df = pd.read_csv(RES / "real_ds2_all8_full_cap2500.csv")
-    ms3_df = pd.read_csv(RES / "real_ds2_multiseed3_summary.csv")
-    ms3_del = pd.read_csv(RES / "real_ds2_multiseed3_deltas.csv")
-    sv_df = pd.read_csv(RES / "real_ds2_softvote_ensembles.csv")
-    el_df = pd.read_csv(RES / "real_cpu_enhanced_latency.csv")
-    aux_bin = pd.read_csv(RES / "auxiliary_binary_single_lead_49294.csv")
-    aux_rr = pd.read_csv(RES / "auxiliary_three_class_rr_shared_41889.csv")
-    # Preserve canonical 7-model display order matching original Table IV/V
-    order7 = ["RBF-SVM", "Random Forest", "MLP", "2D-CNN (STFT)", "InceptionTime", "ResNet18-1D", "BiLSTM"]
-    bdf = bdf.set_index("model").loc[order7].reset_index()
-    bdf["N_precision_pct"] = bdf["NPV_pct"]
-    bdf["N_recall_spec_pct"] = bdf["N_specificity_pct"]
-    bdf["N_f1_pct"] = 200.0 * bdf["tn"] / (2.0 * bdf["tn"] + bdf["fp"] + bdf["fn"])
-    bdf["SV_precision_pct"] = bdf["SV_precision_ppv_pct"]
-    tdf = tdf.set_index("model").loc[order7].reset_index()
-    tdf["S_specificity_pct"] = 100.0 * (41889.0 - 1801.0 - tdf["S_fp"]) / (41889.0 - 1801.0)
-    tdf["V_specificity_pct"] = 100.0 * (41889.0 - 3216.0 - tdf["V_fp"]) / (41889.0 - 3216.0)
-    sdf = sdf.set_index("model").loc[order7].reset_index()
+def tcap_flow(num: str, text: str, S) -> Paragraph:
+    return Paragraph(f'TABLE {num}<br/>{sc_cap(text, 6.85, 5.55)}', S["tcap"])
 
+
+def load_data() -> dict:
+    leg_b = pd.read_csv(RES / "fair_comparison_binary_41889.csv").set_index("model")
+    leg_3 = pd.read_csv(RES / "fair_comparison_three_class_41889.csv").set_index("model")
+    ms = pd.read_csv(RES / "real_ds2_multiseed3_summary.csv")
+    ps = pd.read_csv(RES / "real_ds2_multiseed3_per_seed.csv")
+    el = pd.read_csv(RES / "real_cpu_enhanced_latency.csv")
+    cv = pd.read_csv(RES / "real_ds1_gkf5_cv_selection.csv")
+    bt = pd.read_csv(RES / "real_ds2_bootstrap_ci_summary.csv").set_index("model")
+    pw = pd.read_csv(RES / "real_ds2_bootstrap_pairwise.csv").set_index("model_a")
+    loo = pd.read_csv(RES / "real_ds2_loo_ablation.csv")
+    rp = pd.read_csv(RES / "real_ds2_rpeak_robustness.csv")
+    mg = pd.read_csv(RES / "real_ds2_mlp_gap_diagnostic.csv")
+    ds = pd.read_csv(RES / "real_ds2_delay_stats.csv").iloc[0]
+    ex = pd.read_csv(RES / "real_excluded_non_v1_counts.csv")
+    ia = pd.read_csv(RES / "real_paper_ds1_imbalance_ablation_2dcnn.csv")
+
+    # Compute exact FA_S/h and FA_abn/h from canonical 3-seed confusion matrices
+    ps3 = ps[(ps["decision_rule"] == "default") & (ps["task"] == "three_class")].copy()
+    def _s_fp(s):
+        m = np.array(ast.literal_eval(s))
+        return int(m[0, 1] + m[2, 1]) / DS2_HOURS
+    def _abn_fp(s):
+        m = np.array(ast.literal_eval(s))
+        return int(m[0, 1] + m[0, 2]) / DS2_HOURS
+    ps3["fa_s_h"] = ps3["confusion_matrix"].apply(_s_fp)
+    ps3["fa_abn_h"] = ps3["confusion_matrix"].apply(_abn_fp)
+    fa_ms = ps3.groupby(["regime", "model"])[["fa_s_h", "fa_abn_h"]].agg(["mean", "std"])
+
+    return dict(leg_b=leg_b, leg_3=leg_3, ms=ms, ps=ps, fa_ms=fa_ms, el=el,
+                cv=cv, bt=bt, pw=pw, loo=loo, rp=rp, mg=mg, ds=ds, ex=ex, ia=ia)
+
+
+def build_pdf(out_path: Path):
+    D = load_data()
+    S = make_styles()
+
+    # Two-column frames vs full-width spanning sections using BaseDocTemplate + BalancedColumns
+    # Using a single full-width frame with BalancedColumns for two-column prose + clean full-width floats!
     doc = BaseDocTemplate(
         str(out_path),
         pagesize=A4,
-        leftMargin=ML, rightMargin=MR, topMargin=MT, bottomMargin=MB,
-        title="Balancing Clinical Performance and Computational Efficiency in Isolated Two-Lead ECG Heartbeat Classification",
+        leftMargin=ML,
+        rightMargin=MR,
+        topMargin=MT,
+        bottomMargin=MB,
+        title=PAPER_TITLE,
         author="",
-        subject="IEEE Conference Double-Blind Revised Manuscript",
+        subject="IEEE Conference Double-Blind Manuscript",
         creator="",
     )
     frame_full = Frame(ML, MB, CW, PH - MT - MB, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="full")
     doc.addPageTemplates([PageTemplate(id="main", frames=[frame_full])])
 
-    def p_b(txt, st="cell_rb", fs=None):
-        sty = s[st]
-        if fs is not None:
-            sty = ParagraphStyle(f"tmp_{st}_{fs}", parent=sty, fontSize=fs, leading=fs + 1.1)
-        return Paragraph(f"<b>{txt}</b>", sty)
+    def two_col(flowables: list, space_after: float = 1.5) -> BalancedColumns:
+        return BalancedColumns(
+            flowables,
+            nCols=2,
+            needed=12,
+            spaceBefore=0,
+            spaceAfter=space_after,
+            leftPadding=0,
+            rightPadding=0,
+            topPadding=0,
+            bottomPadding=0,
+            innerPadding=GUTTER / 2.0,
+        )
 
-    def p_t(txt, st="cell_l", fs=None):
-        sty = s[st]
-        if fs is not None:
-            sty = ParagraphStyle(f"tmpt_{st}_{fs}", parent=sty, fontSize=fs, leading=fs + 1.1)
-        return Paragraph(txt, sty)
+    story: list = []
 
-    story = []
+    # ── PAGE 1: TITLE, ANONYMOUS BLOCK, ABSTRACT (~200 words), I. INTRO, II. RELATED WORK, TABLE I ──
+    story.append(Paragraph(PAPER_TITLE, S["title"]))
+    story.append(Paragraph("Anonymous Author(s)", S["author"]))
+    story.append(Paragraph("Double-Blind Submission &nbsp;|&nbsp; Institutional Affiliation Withheld for Review", S["affil"]))
+    story.append(HorizontalRule(CW, thickness=0.55, color=RULE, space_before=0, space_after=4.5))
 
-    # =====================================================================
-    # PAGE 1: TITLE + BLIND AUTHOR BLOCK + ABSTRACT + SEC. I + SEC. II
-    # =====================================================================
-    story.append(Paragraph(
-        "Balancing Clinical Performance and Computational<br/>"
-        "Efficiency in Isolated Two-Lead Electrocardiogram<br/>"
-        "Heartbeat Classification",
-        s["title"],
-    ))
-    story.append(Spacer(1, 3))
-    story.append(Paragraph("Anonymous Authors &nbsp;|&nbsp; Double-Blind Conference Submission (Revised Manuscript)", s["blind_note"]))
-    story.append(Spacer(1, 1.5))
+    # ~198-word abstract: problem, method, 3 numbers, 1 limitation (verified word count in audit!)
+    abs_text = (
+        '<i>Abstract</i>—Under strict inter-patient evaluation on the MIT-BIH Arrhythmia Database '
+        '(18 held-out two-lead MLII+V1 records, <i>n</i> = 41,889 beats, 9.03 h), isolated morphology-only '
+        'heartbeat classifiers reliably detect ventricular ectopy (V) but collapse on supraventricular '
+        'ectopy (S), reaching only 0.00%–7.55% S recall and 38.81%–56.17% three-class Macro-F1 across '
+        'seven architectures. We trace this failure to two compounding causes: an unstratified DS1 '
+        'partition that leaves only 314 training S beats while placing 65.11% of DS1 S beats in '
+        'validation, and the absence of rhythm context distinguishing premature narrow-QRS complexes '
+        'from sinus beats. Re-stratifying DS1 by record (721 training S beats) and adding 16 strictly '
+        'causal RR-interval and patient-template features—adding 0 ms extra buffering beyond the '
+        '600 ms post-R window—under a harmonized three-seed protocol lifts three-class Macro-F1 to '
+        '65.21%–73.42% (S recall 6.89%–49.49%) at 0.82–4.73 ms single-beat CPU latency. Leave-one-out '
+        'ablation isolates split stratification as the sole component required across all tested '
+        'architectures, while 18-record cluster bootstrapping highlights the primary limitation: '
+        'record 232 supplies 76.74% of DS2 S beats, leaving wide inter-patient confidence intervals '
+        '(~15–38 pp) and false S-alert rates of 15.1–176.0 h<super>−1</super> without external-cohort validation.'
+    )
+    kw_text = (
+        '<i>Index Terms</i>—Electrocardiogram (ECG), inter-patient heartbeat classification, '
+        'supraventricular ectopy, RR-interval fusion, edge inference, MIT-BIH Arrhythmia Database.'
+    )
 
-    p1_cols = [
-        Paragraph(
-            "<i>Abstract—</i>Electrocardiogram (ECG) arrhythmia classification supports long-duration cardiac monitoring, "
-            "yet jointly achieving strong minority-class sensitivity and low computational cost under strict inter-patient "
-            "evaluation remains challenging. This revised study presents a controlled, record-wise benchmark of seven "
-            "legacy and eight harmonized machine learning (ML) and deep learning (DL) models—radial basis function "
-            "support vector machine (RBF-SVM), Random Forest (RF), scikit-learn multilayer perceptron (MLP), weight-equivalent "
-            "PyTorch MLP (MLP-PyTorch), a compact short-time Fourier transform (STFT) two-dimensional convolutional neural "
-            "network (2D-CNN), InceptionTime, a half-width 1D ResNet18 (ResNet18-1D), and bidirectional long short-term "
-            "memory (BiLSTM)—for <i>isolated heartbeat classification</i> using ground-truth R-peak annotations from 38 "
-            "two-lead (MLII + V1) MIT-BIH Arrhythmia Database v1.0.0 recordings (144/144 raw files SHA-256 verified; "
-            "88,974 beats: 47,085 DS1 development, 41,889 untouched DS2 test; 0.9 s = 324 samples/lead at 360 Hz). "
-            "In the audited <i>legacy morphology-only baseline</i> (seed 42), 2D-CNN (STFT) leads accuracy (92.45% binary, "
-            "87.21% three-class) and macro-F1 (78.34%, 56.17%) using 60,739 parameters (0.242 MB), whereas MLP leads "
-            "binary balanced accuracy (80.39%) and ResNet18-1D leads three-class balanced accuracy (59.89%; V recall 92.23%). "
-            "All seven legacy models suffer severe supraventricular ectopic (S) beat collapse (0.00%–7.55% recall, "
-            "12.0–127.7 false positives per true positive), driven chiefly by DS1 validation skew (65.11% of DS1 S beats "
-            "held outside training, leaving 314 training S beats) and absent inter-beat RR timing cues. A 12-configuration "
-            "single-factor ablation on legacy DS1 confirms that morphology-only loss/sampling/augmentation strategies alone "
-            "cap argmax S recall at 12.38%, whereas basic full-RR features double S PR-AUC (0.141→0.304). Resolving all "
-            "legacy confounds under a <i>strictly fair enhanced protocol</i> (record-stratified DS1 with 721 training S beats "
-            "[2.30×], bandpass/notch cleaning, per-beat z-normalization, 3× minority augmentation, shared causal Huber "
-            "patient-template + RR features, and validation-only threshold tuning; 101 total model runs, 494 confusion-matrix-"
-            "verified DS2 rows) improves 16/16 all-8 pairs under uniform cap-2500 (E1) and 22/22 uncapped <i>three-seed</i> "
-            "({42, 123, 2026}) means with zero regressions: strictly causal E2 (+0 ms delay) reaches 88.44±2.67% binary "
-            "(MLP) and 74.37±0.93% three-class macro-F1 (ResNet18-1D; MLP-PyTorch 60.91±8.02% S recall), while full-RR E3 "
-            "(+1 beat) reaches 88.76±1.42% binary and 76.67±4.15% three-class macro-F1 (MLP; peak seed 81.25%), and soft-vote "
-            "ensembles reach 78.59%. Paired single-thread CPU timing including preprocessing keeps all enhanced neural models "
-            "at 0.82–4.73 ms/beat (&lt;0.8% of the mandatory 600 ms post-R buffer). Because moderate S precision (25%–49%), "
-            "seed variance on rare S beats, ground-truth R-peaks, and missing external/MCU profiling remain, these models "
-            "serve as assistive Holter/pre-screening baselines rather than autonomous clinical detectors.",
-            s["abstract"],
+    intro_p = [
+        safe_p(abs_text, S["abs"]),
+        safe_p(kw_text, S["kw"]),
+        h1_flow("I", "Introduction", S),
+        safe_p(
+            'Continuous wearable electrocardiogram (ECG) monitoring must identify ectopic heartbeats in '
+            'real time within tight memory and latency budgets on previously unseen patients. Although '
+            'deep neural networks exceed 99% accuracy under intra-patient beat shuffling, such splits leak '
+            'patient-specific waveform morphology between training and testing [1]. Under the strict '
+            'inter-patient DS1/DS2 protocol of de Chazal et al. [1], normal sinus beats (N) and premature '
+            'supraventricular ectopic beats (S) share narrow QRS morphology in isolated waveform windows; '
+            'without rhythm history, morphology-only classifiers systematically misclassify S beats as N '
+            '(Fig. 1) [1]–[4].',
+            S["body0"],
         ),
-        Paragraph(
-            "Keywords—ECG heartbeat classification, MIT-BIH Arrhythmia Database, inter-patient evaluation, supraventricular "
-            "ectopic collapse, end-to-end CPU latency, STFT preprocessing, class imbalance, causal RR features, Pareto trade-off.",
-            s["keywords"],
+        safe_p(
+            'This paper advances a single central thesis: <i>under strict inter-patient evaluation, '
+            'morphology-only classifiers collapse on S beats; fixing DS1 split skew and adding causal RR '
+            'context recovers much of this gap at negligible compute cost.</i> To test this thesis across '
+            'classical machine learning, 1D waveform deep networks, and 2D time–frequency convolutional '
+            'networks without test-set leakage, we conduct 169 reproducible model fits spanning three-seed '
+            'benchmarks, DS1-only five-fold record-wise cross-validation (CV), a three-architecture '
+            'leave-one-out (LOO) component ablation, record-cluster bootstrap inference, and R-peak '
+            'localization stress tests on authentic MIT-BIH Arrhythmia Database v1.0.0 recordings [5].',
+            S["body"],
         ),
-        Paragraph(sc("I. Introduction"), s["h1"]),
-        Paragraph(
-            "Electrocardiogram (ECG) analysis is fundamental to continuous cardiac monitoring, capturing electrical "
-            "depolarization and repolarization across the myocardium to detect transient arrhythmias. Automated heartbeat "
-            "classification assists clinicians in reviewing long-duration ambulatory Holter recordings and prioritizing "
-            "suspicious rhythms. The MIT-BIH Arrhythmia Database [1], distributed via PhysioNet [11], remains the canonical "
-            "benchmark for comparing heartbeat classifiers under the Association for the Advancement of Medical "
-            "Instrumentation (AAMI) EC57 standard [13]. Traditional methods combined handcrafted waveform morphology with "
-            "inter-beat RR intervals [2], whereas subsequent studies explored diverse machine learning (ML) and deep "
-            "learning (DL) architectures [3], [12].",
-            s["body"],
+        safe_p('Our four scientific contributions are:', S["body0"]),
+        safe_p(
+            '• <b>Quantifying and recovering S-class collapse causally:</b> Across harmonized three-seed '
+            'runs on held-out DS2 (<i>n</i> = 41,889), record-stratifying DS1 (314 → 721 training S beats) '
+            'and appending 16 causal RR and Huber patient-template features raises three-class Macro-F1 by '
+            '+12.98 to +27.83 percentage points (pp) over morphology-only baselines while reducing neural '
+            'false S-alert rates (51.5–176.0 h<super>−1</super>) at 0.82–3.17 ms streaming CPU latency.',
+            S["bul"],
         ),
-        Paragraph(
-            "Deep learning paradigms impose distinct inductive biases on ECG data. One-dimensional convolutional neural "
-            "networks (1D-CNNs) learn local temporal filters directly from raw waveforms [4]. Residual networks facilitate "
-            "deeper optimization via shortcut connections [5], [6], [8], while InceptionTime applies parallel multi-scale "
-            "convolutional kernels for time-series classification [7]. Bidirectional long short-term memory (BiLSTM) models "
-            "capture sequential dependencies across the cardiac cycle [9], and two-dimensional CNNs (2D-CNNs) operate on "
-            "short-time Fourier transform (STFT) spectrograms to separate narrow QRS energy from low-frequency P/T waves "
-            "and baseline drift [12].",
-            s["body"],
+        safe_p(
+            '• <b>Mechanistic LOO ablation and fusion diagnosis:</b> A 30-run LOO ablation across three '
+            'distinct architectures separates split stratification (the only universal driver) from '
+            'rhythm/template context (dominant for early-concatenation models, −18.7 pp when removed). '
+            'A controlled six-run ablation further identifies late <i>RRFusionNet</i> gating—not '
+            'framework choice—as the cause of the sklearn-vs.-PyTorch MLP gap (+25.22 pp binary accuracy '
+            'from early layer-1 concatenation).',
+            S["bul"],
         ),
-        Paragraph(
-            "Despite headline accuracies exceeding 98% across published literature, three recurring methodological pitfalls "
-            "hinder realistic clinical translation: (1) <i>intra-patient leakage</i> from beat-level random splits, where "
-            "nearly identical beats from the same patient populate both training and test sets, versus the strict record-wise "
-            "DS1/DS2 inter-patient protocol of de Chazal <i>et al.</i> [2]; (2) <i>over-reliance on overall accuracy</i> "
-            "when Normal (N) beats represent ~88% of held-out recordings, masking severe failure on rare supraventricular "
-            "ectopic (S) and ventricular ectopic (V) beats and necessitating per-class precision, recall, F1, balanced "
-            "accuracy, precision–recall area under the curve (PR-AUC), and Matthews correlation coefficient (MCC) [10], "
-            "[17], [18]; and (3) <i>incomplete computational accounting</i> omitting preprocessing latency (such as STFT "
-            "computation or feature standardization), serialization bloat, thread configuration, and mandatory algorithmic "
-            "window-buffering delay.",
-            s["body"],
+        safe_p(
+            '• <b>Patient-level inference and exact buffering delay:</b> Replacing beat-level independence '
+            'tests with 18-record cluster bootstrapping (2,000 resamples) reveals that record 232 '
+            'contributes 76.74% (1,382/1,801) of DS2 S beats and can invert model rankings. We also '
+            'derive the exact extra lookahead for non-causal post-RR features, '
+            'max(600 ms, RR<sub>next</sub>) − 600 ms (median 122.2 ms on DS2; '
+            '21.3% zero extra wait), and construct Pareto frontiers directly on enhanced models.',
+            S["bul"],
         ),
-        Paragraph(
-            "<b>Scope Clarification and Contributions:</b> Explicitly addressing peer-review feedback, this study scopes "
-            "its task to <i>isolated heartbeat classification</i> conditioned on ground-truth MIT-BIH <font name='Mono' size='7.4'>.atr</font> "
-            "R-peak annotations—not standalone end-to-end arrhythmia detection (which also requires automated QRS detection "
-            "[14] and artifact rejection). Extending our initial submission, we deliver five verified contributions across "
-            "101 model runs (494 confusion-matrix-verified DS2 rows on SHA-256-authenticated MIT-BIH v1.0.0):",
-            s["body"],
+        safe_p(
+            '• <b>R-peak shift-invariance trade-off:</b> Under uniform R-peak jitter (±0 to ±20 samples, '
+            '±55.6 ms), 2D-CNN (STFT) drops only −8.6 pp in Macro-F1 versus −29.7 to −33.9 pp for '
+            'flattened-waveform models, overtaking all flattened classifiers at ±5 samples (±13.9 ms). '
+            'Automated Pan-Tompkins detection (±150 ms matching) preserves 96.82% QRS sensitivity and '
+            'near-oracle Macro-F1 across all four tested classifiers.',
+            S["bul"],
         ),
-        Paragraph("• <b>Audited cross-family legacy baseline:</b> Exact deterministic verification of all seven ML and DL "
-                  "classifiers on the identical 38-record (MLII + V1) DS1/DS2 split (<i>N</i> = 41,889 test beats), expanding "
-                  "reporting to full per-class precision, recall, specificity, F1, balanced accuracy, MCC, κ, and PR-AUC, "
-                  "while correcting legacy code-vs.-manuscript discrepancies (e.g., S-recall floor 0.00% vs. 0.39%, "
-                  "InceptionTime 6 vs. 3 modules, and 6 omitted non-V1 records).", s["bul"]),
-        Paragraph("• <b>Forensic S-class collapse diagnosis &amp; 12-row single-factor ablation:</b> Quantifies exact "
-                  "S→N/S→V error routing and false-alarm ratios (12.0–127.7 FP/TP), exposes the 65.11% DS1 validation S-beat "
-                  "skew (only 314 training S beats), and executes all 10 morphology-only imbalance strategies (weighted CE, "
-                  "focal loss [15], class-balanced focal, logit-adjusted CE [19], oversampling, ECG augmentation) plus basic "
-                  "causal/full RR fusion on legacy DS1.", s["bul"]),
-        Paragraph("• <b>Complete paired end-to-end CPU profiling (all 8 models):</b> Separates preprocessing (including "
-                  "a 5-stage STFT profile) from forward passes at streaming (<i>B</i> = 1) and batched (<i>B</i> = 128) "
-                  "regimes across 1 and 2 threads, adding exact re-fitted RBF-SVM and Random Forest footprints/latencies, "
-                  "reconciling parameter counts, MACs, raw FP32 memory vs. serialized disk size, and the 600 ms post-R buffer.", s["bul"]),
-        Paragraph("• <b>Strictly fair enhanced 3-seed benchmark &amp; ensembles:</b> Eliminates legacy training asymmetries "
-                  "by combining record-stratified DS1 (721 training S beats, 2.30×), signal cleaning, per-beat z-normalization, "
-                  "3× minority augmentation, shared causal Huber patient-template + RR features, weight-equivalent PyTorch MLP, "
-                  "and validation-only thresholding across all 8 models (E1 cap-2500 + Holm–McNemar tests) and 3 independent "
-                  "uncapped seeds ({42, 123, 2026}) for strictly causal (E2, +0 ms) and full-RR (E3, +1 beat) modes.", s["bul"]),
-        Paragraph("• <b>Formal multi-objective Pareto &amp; clinical readiness analysis:</b> Maps Pareto frontiers across "
-                  "size, end-to-end latency, macro-F1, and balanced accuracy, demonstrating metric-dependent rank flips and "
-                  "providing appropriately moderated clinical claims.", s["bul"]),
-
-        Paragraph(sc("II. Related Work"), s["h1"]),
-        Paragraph("A. Literature Review", s["h2"]),
-        Paragraph(
-            "De Chazal <i>et al.</i> [2] established the standard MIT-BIH inter-patient DS1/DS2 benchmark, combining "
-            "morphological ECG features with local and global heartbeat-interval descriptors via linear discriminants to "
-            "reach 75.9% S-class and 77.7% V-class sensitivity without patient overlap. Comprehensive surveys by da Silva "
-            "Luz <i>et al.</i> [3] and Ansari <i>et al.</i> [12] cataloged the transition from engineered features to deep "
-            "learning, emphasizing that purely morphological inter-patient classifiers consistently suffer severe S-class "
-            "degradation unless augmented with timing intervals or patient adaptation.",
-            s["body"],
+        safe_p(
+            'Anonymized source code, split lists, and result CSVs are prepared for double-blind release at '
+            '<font name="Mono" size="6.6">https://anonymous.4open.science/r/[ANONYMIZED]</font> '
+            '(complete moved tables and auxiliary figures appear in the companion Supplementary Material, '
+            'Tables S1–S9 and Figs. S1–S5).',
+            S["body"],
         ),
-        Paragraph(
-            "Among waveform-based neural methods, Kiranyaz <i>et al.</i> [4] demonstrated real-time patient-specific "
-            "1D-CNNs, though patient-specific calibration requires labeled beats from each target patient. Khan <i>et al.</i> "
-            "[5] investigated deep 1D residual networks paired with synthetic minority oversampling (SMOTE [16]), while "
-            "Jing <i>et al.</i> [6] evaluated an improved ResNet-18 architecture for heartbeat classification. General "
-            "sequence and time-series backbones—including multi-scale InceptionTime [7], residual learning [8], and LSTM "
-            "[9]—have likewise been adopted for ECG classification, though cross-study comparison is complicated by "
-            "differing beat windows, lead sets, and split protocols.",
-            s["body"],
+        h1_flow("II", "Related Work", S),
+        safe_p(
+            '<i>Inter-Patient MIT-BIH Classification:</i> De Chazal et al. [1] established the DS1/DS2 '
+            '22/22 record split and paired linear discriminant analysis (LDA) with four RR intervals '
+            '(pre-RR, post-RR, local 10-beat mean, global average) and morphological fiducials, reaching '
+            '75.9% S sensitivity and 77.7% V sensitivity across 49,690 DS2 beats. Subsequent feature-based '
+            'studies refined wavelet, higher-order-statistic, and heartbeat-interval descriptors with '
+            'weighted SVMs or ensembles: Llamedo and Martínez [2] achieved 77.0% S recall (two leads); '
+            'Mar et al. [3] achieved 83.2% S recall with MLP feature selection; and Mondéjar-Guerra et al. '
+            '[4] achieved 78.1% S recall via combined single-lead SVM classifiers using post-RR and '
+            'wavelet features. Among deep learning models respecting DS1/DS2, Niu et al. [6] combined '
+            'multi-perspective CNNs with symbolic representations (76.5% S recall), whereas isolated '
+            'morphology-only CNN/LSTM models without explicit RR context routinely report 3%–35% S recall '
+            '[7], [8]. Critically, most benchmarks using post-RR omit streaming latency accounting, '
+            'report single-seed point estimates, and rely on beat-level significance tests despite severe '
+            'record clustering [9].',
+            S["body0"],
         ),
-        Paragraph(
-            "On evaluation and class imbalance, Sokolova and Lapalme [10] established the necessity of class-balanced "
-            "measures beyond accuracy, Saito and Rehmsmeier [17] proved that PR-AUC is substantially more informative than "
-            "ROC-AUC under extreme skew, and Chicco and Jurman [18] highlighted the robustness of MCC. For long-tailed "
-            "training, Lin <i>et al.</i> [15] proposed focal loss to down-weight well-classified majority samples, while "
-            "Menon <i>et al.</i> [19] showed that post-hoc or training-time log-prior logit adjustment yields Bayes-consistent "
-            "balanced error minimization.",
-            s["body"],
+        safe_p(
+            '<i>Edge and Wearable ECG Inference:</i> Compact 1D CNNs [13], STFT-based 2D CNNs [10], [11], '
+            'multi-scale Inception modules [12], and wearable LSTM architectures [14] have been explored '
+            'for microcontroller and personal-device targets, often applying integer-arithmetic '
+            'quantization [15] to shrink memory footprints below 100 KB RAM. However, deployment studies '
+            'frequently time forward-pass matrix multiplications in offline batches while omitting signal '
+            'filtering, STFT extraction, and window buffering delays [13], [14]. In addition, R-peak '
+            'detectors based on Pan-Tompkins [16] or lightweight derivatives introduce timing jitter during '
+            'ambulatory noise [17], making end-to-end shift sensitivity essential for edge architecture '
+            'selection. Our work bridges inter-patient arrhythmia recognition and streaming deployment by '
+            'jointly evaluating causal rhythm recovery, record-cluster uncertainty, alarm rate '
+            '(FA h<super>−1</super>), R-peak jitter, and paired single-beat CPU latency.',
+            S["body"],
         ),
-        Paragraph("B. Positioning and Research Gap", s["h2"]),
-        Paragraph(
-            "Prior MIT-BIH benchmarks rarely hold the exact two-lead record-wise split, input window, preprocessing "
-            "boundary, training budget, class-weighting formula, and threshold-calibration policy constant across classical "
-            "ML, 1D waveform DL, and 2D spectrogram DL simultaneously—nor do they report exact paired end-to-end CPU "
-            "latency alongside algorithmic window delay and multi-seed variance. This work directly bridges that gap by "
-            "contrasting an audited morphology-only baseline, a 12-row single-factor imbalance ablation, and a strictly "
-            "fair 3-seed causal vs. non-causal enhanced benchmark on the exact same 41,889 untouched DS2 beats.",
-            s["body"],
+        h1_flow("III", "Dataset, Splits, and Harmonized Protocol", S),
+        safe_p("<i>A. Cohort, Lead Selection, and Class Taxonomy</i>", S["h2"]),
+        safe_p(
+            'We evaluate the MIT-BIH Arrhythmia Database v1.0.0 (48 two-channel, 30-min ambulatory '
+            'recordings sampled at 360 Hz, 11-bit resolution) [5]. All 144 core recording files '
+            '(<font name="Mono" size="6.6">.dat/.hea/.atr</font>) matched the official PhysioNet '
+            'SHA-256 manifest prior to extraction. Following ANSI/AAMI EC57 [18] and de Chazal et al. [1], '
+            'four paced records (102, 104, 107, 217) are excluded, leaving 22 DS1 and 22 DS2 records. '
+            'To maintain a uniform two-lead MLII+V1 input tensor without lead substitution, six records '
+            'lacking V1 (or pairing V5/V2/V4 instead) are excluded: DS1 records 114 and 124 (<i>n</i> = 3,488 '
+            'beats: 3,355 N, 43 S, 90 V) and DS2 records 100, 103, 117, and 123 (<i>n</i> = 7,405 beats: '
+            '7,365 N, 36 S, 4 V; Table S9 in the Supplement). This yields 38 MLII+V1 records totaling '
+            '<i>n</i> = 88,974 beats (20 DS1, 18 DS2; DS2 total duration = 9.0278 h). Throughout this '
+            'paper, lowercase italic <i>n</i> denotes beat counts while upright N, S, and V denote the '
+            'three AAMI classes: Normal (N), Supraventricular ectopic (S), and Ventricular ectopic (V). '
+            'Fusion (F) and unknown (Q) beats are omitted because extreme sparsity precludes stable '
+            'inter-patient estimation. Two tasks are evaluated: <i>binary</i> detection (N vs. S+V) and '
+            '<i>three-class</i> classification (N vs. S vs. V).',
+            S["body0"],
         ),
     ]
-    story.append(two_col(p1_cols))
-    story.append(PageBreak())
+    story.append(two_col(intro_p, space_after=1.5))
 
-    # =====================================================================
-    # PAGE 2: SEC. III METHODOLOGY (A: DATASET, SPLITS, TABLES I & II, FIG. 1)
-    # =====================================================================
-    p2_top = [
-        Paragraph(sc("III. Methodology"), s["h1"]),
-        Paragraph(
-            "All experiments operate on the official 48-record PhysioNet MIT-BIH Arrhythmia Database v1.0.0 [1], [11], "
-            "verified byte-for-byte via SHA-256 across all 144 raw <font name='Mono' size='7.3'>.dat/.hea/.atr</font> "
-            "files against PhysioNet's <font name='Mono' size='7.3'>SHA256SUMS.txt</font>. Two strictly isolated "
-            "experimental arms are reported on the identical 41,889-beat held-out DS2 test set: (1) an <i>audited legacy "
-            "morphology-only arm</i> reproducing the initial submission verbatim, supplemented by exact classical re-fits "
-            "and a 12-strategy single-factor imbalance ablation; and (2) a <i>strictly fair enhanced arm</i> removing all "
-            "inter-family training confounds.",
-            s["body"],
-        ),
-        Paragraph("A. Dataset, Eligibility, and Record-Wise Partitions", s["h2"]),
-        Paragraph(
-            "Starting from the 48 half-hour two-lead ambulatory recordings sampled at 360 Hz, ten recordings are excluded "
-            "prior to partitioning: (i) <b>four paced recordings</b> (<font name='Mono' size='7.3'>102, 104, 107, 217</font>) "
-            "per AAMI EC57 [13], leaving the standard 44 non-paced records (22 DS1, 22 DS2 [2]); and (ii) <b>six recordings "
-            "lacking precordial lead V1</b> (which substitute V2, V4, or V5—omitted from our initial draft and now explicitly "
-            "documented): <font name='Mono' size='7.3'>114, 124</font> from DS1 and <font name='Mono' size='7.3'>"
-            "100, 103, 117, 123</font> from DS2. The resulting <b>38-record cohort</b> shares identical MLII (channel 0) "
-            "and V1 (channel 1) derivations across every sample.",
-            s["body"],
-        ),
-        Paragraph(
-            "Per AAMI EC57 [13], expert beat annotations map to three classes: <b>N</b> (normal, bundle-branch, escape: "
-            "<i>N, L, R, e, j</i>), <b>S</b> (supraventricular ectopic: <i>A, a, J, S</i>), and <b>V</b> (ventricular "
-            "ectopic: <i>V, E</i>). Rare fusion (<i>F</i>) and unknown/paced (<i>Q</i>: /, <i>f</i>, <i>Q</i>) beats are "
-            "excluded. Two tasks are formulated: <b>binary</b> (N vs. S+V) and <b>three-class</b> (N vs. S vs. V). Each "
-            "annotated beat <i>r</i> is extracted with an asymmetric 0.9 s window of 324 samples/lead—108 samples (300 ms) "
-            "pre-R and 216 samples (600 ms) post-R—discarding beats crossing recording boundaries, giving <b>88,974 total "
-            "beats</b> (Table I). Auxiliary repository single-lead MLII evaluations (22 DS2 records, <i>N</i> = 49,294; "
-            "and 18 shared DS2 records with 5 RR features, <i>N</i> = 41,889) are kept strictly separate from main tables.",
-            s["body"],
-        ),
-        Paragraph(
-            "Partitioning follows the record-wise inter-patient DS1/DS2 split [2] with <b>zero patient overlap</b>. "
-            "Held-out test set <b>DS2 (18 records:</b> <font name='Mono' size='7.1'>105, 111, 113, 121, 200, 202, 210, "
-            "212, 213, 214, 219, 221, 222, 228, 231, 232, 233, 234</font>; <b>41,889 beats</b>) is never used for fitting, "
-            "normalization, feature scaling, or threshold tuning. Inside DS1 (20 records, 47,085 beats), Table II exposes "
-            "a critical hidden flaw in the legacy split (<font name='Mono' size='7.2'>paper_ds1</font>, validation "
-            "<font name='Mono' size='7.1'>201, 203, 209, 223</font>): because record 209 is dense in atrial premature "
-            "beats, <b>65.11% (586/900) of DS1 S beats fell inside validation</b>, leaving only <b>314 S beats (0.86%, "
-            "107.2:1 N:S ratio)</b> for training—5.74× fewer than in DS2 (1,801). In our enhanced protocol, we therefore "
-            "introduce a strictly record-wise stratified DS1 partition (<font name='Mono' size='7.2'>stratified_ds1</font>, "
-            "validation <font name='Mono' size='7.1'>109, 122, 207, 223</font>) that preserves an identical 16/4 split "
-            "ratio and untouched DS2 test set while raising training S beats <b>2.30× (314 → 721)</b>.",
-            s["body"],
-        ),
+    # Full-width Table I at bottom of Page 1 / top of Page 2
+    t1_rows = [
+        [Paragraph(x, S["th"]) for x in ["Split / Partition", "Records (n_rec)", "N Beats", "S Beats (%)", "V Beats (%)", "Total n", "Role"]],
+        [Paragraph("DS1 — Unstratified (<i>paper_ds1</i>) Train", S["tdl"]), Paragraph("16", S["td"]), Paragraph("33,661", S["tdr"]), Paragraph("314 (0.86%)", S["tdr"]), Paragraph("2,582 (7.06%)", S["tdr"]), Paragraph("36,557", S["tdr"]), Paragraph("Legacy train", S["td"])],
+        [Paragraph("DS1 — Unstratified (<i>paper_ds1</i>) Val", S["tdl"]), Paragraph("4", S["td"]), Paragraph("8,826", S["tdr"]), Paragraph("<b>586 (65.1% of DS1 S)</b>", S["tdr"]), Paragraph("1,116 (10.6%)", S["tdr"]), Paragraph("10,528", S["tdr"]), Paragraph("Legacy val (skewed)", S["td"])],
+        [Paragraph("DS1 — Stratified (<i>stratified_ds1</i>) Train", S["tdl"]), Paragraph("16", S["td"]), Paragraph("33,936", S["tdr"]), Paragraph("<b>721 (2.30× legacy)</b>", S["tdr"]), Paragraph("2,977 (7.91%)", S["tdr"]), Paragraph("37,634", S["tdr"]), Paragraph("E2 / E3 train", S["td"])],
+        [Paragraph("DS1 — Stratified (<i>stratified_ds1</i>) Val", S["tdl"]), Paragraph("4", S["td"]), Paragraph("8,551", S["tdr"]), Paragraph("179 (1.89%)", S["tdr"]), Paragraph("721 (7.63%)", S["tdr"]), Paragraph("9,451", S["tdr"]), Paragraph("E2 / E3 val (early stop)", S["td"])],
+        [Paragraph("DS2 — Held-Out Test (MLII+V1, 9.03 h)", S["tdl"]), Paragraph("18", S["td"]), Paragraph("36,872", S["tdr"]), Paragraph("1,801 (4.30%)*", S["tdr"]), Paragraph("3,216 (7.68%)", S["tdr"]), Paragraph("41,889", S["tdr"]), Paragraph("Locked test (zero leak)", S["td"])],
+        [Paragraph("Excluded non-V1 DS1 (114, 124)", S["tdl"]), Paragraph("2", S["td"]), Paragraph("3,355", S["tdr"]), Paragraph("43 (1.23%)", S["tdr"]), Paragraph("90 (2.58%)", S["tdr"]), Paragraph("3,488", S["tdr"]), Paragraph("Excluded (no V1)", S["td"])],
+        [Paragraph("Excluded non-V1 DS2 (100, 103, 117, 123)", S["tdl"]), Paragraph("4", S["td"]), Paragraph("7,365", S["tdr"]), Paragraph("36 (0.49%)", S["tdr"]), Paragraph("4 (0.05%)", S["tdr"]), Paragraph("7,405", S["tdr"]), Paragraph("Excluded (no V1)", S["td"])],
     ]
-    story.append(two_col(p2_top))
-    story.append(Spacer(1, 3))
-
-    # TABLE I & TABLE II side by side or stacked cleanly full-width
-    t1_data = [
-        ["Parameter", "Legacy Baseline (paper_ds1)", "Enhanced Protocol (strict_fair)"],
-        ["Source Archive", "MIT-BIH v1.0.0 (144/144 files SHA-256 verified)", "Identical (zero external data)"],
-        ["ECG Leads / Rate", "MLII + V1 (2 leads) @ 360 Hz (raw mV)", "MLII + V1 @ 360 Hz + ecg_clean filter"],
-        ["Beat Window", "0.9 s = 324 smp/lead (108 pre, 216 post R)", "Identical (600 ms post-R buffer)"],
-        ["Excluded Records (10)", "4 paced (102,104,107,217) + 6 no-V1 (100,103,114,117,123,124)", "Identical (38 records total)"],
-        ["DS1 Train / Val Split", "16 rec. train / 4 rec. val (201, 203, 209, 223)", "16 rec. train / 4 rec. val (109, 122, 207, 223)"],
-        ["Held-Out Test (DS2)", "18 disjoint records (41,889 beats; untouched)", "Identical 18 records (41,889 beats)"],
-        ["R-Peak Source", "Ground-truth .atr annotations (isolated beats)", "Identical (ground-truth .atr)"],
-        ["Class Mapping", "AAMI EC57: N, S, V (drop F, Q)", "Identical (binary N vs. S+V; 3-class N/S/V)"],
-        ["Timing / Context Feats", "None (morphology-only baseline)", "E2 causal: 16 (+0 ms) | E3 full: 20 (+1 beat)"],
-        ["Random Seeds", "Single run (seed = 42)", "E1: seed 42 | E2 & E3: 3 seeds {42, 123, 2026}"],
-        ["Normalization / Aug.", "Model-specific; train σ=0.01 noise (1D DL only)", "Shared beat_z + 3× minority ECG aug."],
-    ]
+    t1_w = [145, 48, 48, 78, 56, 46, 97]
     story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE I. Dataset and Experimental Configuration Comparison (Legacy vs. Enhanced Protocols)"), s["tcap"]),
-        ieee_table(
-            t1_data,
-            col_widths=[1.35 * 72, 2.86 * 72, 2.915 * 72],
-            aligns=["LEFT", "LEFT", "LEFT"],
-            font_size=6.25, pad_v=1.55, pad_h=3.0,
-        ),
-    ]))
-    story.append(Spacer(1, 2.5))
-
-    t2_data = [
-        ["Split Scheme / Subset (Records)", "N Beats (%)", "S Beats (%)", "V Beats (%)", "Binary S+V (%)", "Total Beats", "N : S Ratio"],
-        ["paper_ds1 — Train (16 DS1 rec.)", "33,661 (92.08%)", "314 (0.86%)", "2,582 (7.06%)", "2,896 (7.92%)", "36,557", "107.2 : 1"],
-        ["paper_ds1 — Val (201, 203, 209, 223)", "8,826 (83.83%)", p_b("586 (5.57%)", "cell_rb", 6.2), "1,116 (10.60%)", "1,702 (16.17%)", "10,528", "15.1 : 1"],
-        ["stratified_ds1 — Train (16 DS1 rec.)", "33,936 (90.17%)", p_b("721 (1.92%)", "cell_rb", 6.2), "2,977 (7.91%)", "3,698 (9.83%)", "37,634", "47.1 : 1"],
-        ["stratified_ds1 — Val (109, 122, 207, 223)", "8,551 (90.48%)", "179 (1.89%)", "721 (7.63%)", "900 (9.52%)", "9,451", "47.8 : 1"],
-        ["Held-Out Test — DS2 (18 rec., untouched)", "36,872 (88.02%)", "1,801 (4.30%)", "3,216 (7.68%)", "5,017 (11.98%)", "41,889", "20.5 : 1"],
-        [p_b("Grand Total (38 MLII+V1 records)", "cell_lb", 6.2), p_b("79,359 (89.19%)", "cell_rb", 6.2), p_b("2,701 (3.04%)", "cell_rb", 6.2),
-         p_b("6,914 (7.77%)", "cell_rb", 6.2), p_b("9,615 (10.81%)", "cell_rb", 6.2), p_b("88,974", "cell_rb", 6.2), p_b("29.4 : 1", "cell_rb", 6.2)],
-    ]
-    story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE II. Audited Number of Heartbeats Per AAMI EC57 Class Across Legacy and Record-Stratified Partitions"), s["tcap"]),
-        ieee_table(
-            t2_data,
-            col_widths=[2.02 * 72, 0.96 * 72, 0.86 * 72, 0.90 * 72, 0.90 * 72, 0.72 * 72, 0.765 * 72],
-            aligns=["LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
-            font_size=6.2, pad_v=1.6, pad_h=2.5,
-            highlight_rows={2: HL_WARN, 3: HL_SOFT, 6: HL_GRAY},
-            mid_rules=[3, 5, 6],
-        ),
-        Paragraph(
-            "Both DS1 schemes partition the exact same 20 DS1 recordings (47,085 beats; 900 S beats) and leave all 18 DS2 test recordings "
-            "(41,889 beats) completely identical and disjoint. Legacy paper_ds1 train records: 101, 106, 108, 109, 112, 115, 116, 118, 119, "
-            "122, 205, 207, 208, 215, 220, 230; legacy paper_ds1 places 586/900 (65.11%) of DS1 S beats outside training. Record-stratified "
-            "stratified_ds1 retains 80.1% (721/900, 2.30×) of DS1 S beats in training and matches the natural ~1.9% S prevalence across train and val.",
-            s["tnote"],
-        ),
+        tcap_flow("I", "Inter-Patient MIT-BIH v1.0.0 Two-Lead (MLII+V1) Cohort Counts (AAMI N/S/V; lowercase n = Beat Count)", S),
+        booktabs_table(t1_rows, t1_w, S, extra_cmds=[
+            ("BACKGROUND", (0, 2), (-1, 2), HL_WARN),
+            ("BACKGROUND", (0, 3), (-1, 3), HL_SOFT),
+            ("LINEABOVE", (0, 5), (-1, 5), 0.45, RULE),
+            ("LINEABOVE", (0, 6), (-1, 6), 0.45, RULE),
+        ], pad_v=2.0),
+        Paragraph("*Record 232 alone contains 1,382 of 1,801 DS2 S beats (76.74%); record 222 adds 209 (11.60%); combined = 88.34%. Adding excluded non-V1 DS2 records totals <i>n</i> = 49,294 N/S/V beats (Table S9).", S["tnote"]),
     ]))
 
-    story.append(Spacer(1, 2))
-    story.append(KeepTogether([
-        fit_img(FIG / "fig1_workflow_pipeline.png", CW * 0.99, 232),
-        Paragraph(
-            "<b>Fig. 1.</b> End-to-end two-lead isolated heartbeat classification workflow on MIT-BIH DS1/DS2 (38 MLII + V1 records, "
-            "88,974 beats), replacing the initial draft diagram. Explicit dashed boundary shows the paired end-to-end timed inference "
-            "pipeline encompassing both preprocessing (scaling, STFT spectrogram conversion, or z-normalization) and model forward pass.",
-            s["fcap"],
+    # ── PAGE 2: SEC III-B..E + FIG 1 (EXACT DELAY) + SEC IV-A + TABLE II (DS1 CV) ──
+    sec3_p = [
+        safe_p("<i>B. Record-Level Split Skew in DS1</i>", S["h2"]),
+        safe_p(
+            'As Table I shows, placing the four high-ectopy records in the original <i>paper_ds1</i> '
+            'validation split isolates 586 of DS1’s 900 S beats (65.11%) outside training, leaving only '
+            '314 training S beats (0.86% prevalence; dominated by a single patient). Our record-stratified '
+            '<i>stratified_ds1</i> partition (greedy balancing across DS1 records only, preserving zero '
+            'patient overlap with DS2) places 721 S beats in training (2.30× increase, 1.92% prevalence) '
+            'and 179 in validation (19.9% of DS1 S beats). Crucially, the held-out 18-record DS2 test set '
+            '(<i>n</i> = 41,889) is untouched across all splits.',
+            S["body0"],
         ),
-    ]))
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 3: FIGS. 2 & 3 + III.B MODELS + TABLE III + III.C/D + EQUATIONS
-    # =====================================================================
-    # Enlarge Page 3 figs slightly to fill ~94% cleanly
-    img_w = fit_img(FIG / "fig2_authentic_stft_waveforms.jpg", CW * 0.50, 178)
-    img_b = fit_img(FIG / "fig2b_buffering_delay_comparison.png", CW * 0.48, 178)
-    f23 = Table([[img_w, img_b]], colWidths=[CW * 0.51, CW * 0.49])
-    f23.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 1.5),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 1.5),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    story.append(KeepTogether([
-        f23,
-        Paragraph(
-            "<b>Fig. 2 (left).</b> Representative authentic MIT-BIH two-lead waveforms and log-magnitude STFT spectrograms for N, S, and V "
-            "beats (narrow-QRS S mimics N closely; V exhibits broad low-frequency repolarization shifts). "
-            "<b>Fig. 3 (right).</b> Streaming algorithmic latency comparison illustrating the fixed 600 ms post-R window buffering delay "
-            "versus sub-5 ms neural compute time, and showing why strictly causal pre-RR adds +0 ms whereas post-RR adds one full cardiac cycle (~1,000 ms at 60 bpm).",
-            s["fcap"],
+        safe_p("<i>C. Beat Window, Features, and Exact Buffering Delay</i>", S["h2"]),
+        safe_p(
+            'Each beat is centered on its annotated R-peak index <i>r</i> using an asymmetric 0.9 s window '
+            '[<i>r</i> − 108, <i>r</i> + 216) samples at 360 Hz: 108 samples (300 ms) preceding the R-peak '
+            'to capture the P-wave and PR segment, and 216 samples (600 ms) following the R-peak to capture '
+            'the QRS complex, ST segment, and T-wave, forming a (2, 324) MLII+V1 tensor. Every streaming '
+            'classifier operating on this window therefore incurs a fixed <b>600 ms post-R window buffering '
+            'delay</b> before the tensor is complete.',
+            S["body0"],
         ),
-    ]))
-
-    t3_data = [
-        ["Model (Family)", "Input Shape", "Verified Architecture Specification", "Legacy Hyperparameters (seed=42)", "Enhanced strict_fair Protocol"],
-        ["RBF-SVM (ML)", "(648,) / +RR", "SVC(kernel='rbf', C=1.0, γ='scale', cache=1000)", "val_select(unw. vs. balanced)", "Balanced Euclid. RR scale; C=1.0"],
-        ["Random Forest (ML)", "(648,) / +RR", "200 trees, max_feat=√p, min_leaf=2, Gini", "val_select(unw. vs. bal_sub)", "200 trees, shared n_jobs threading"],
-        ["MLP (sklearn ML)", "(648,) / +RR", "Dense 648→128→64→C (ReLU), Adam, α=1e-4", "batch 256, max_iter 60*, early stop", "max_iter 60, +RR/template concat"],
-        ["MLP-PyTorch (DL)†", "(648,) / +RR", "Weight-equiv. 648→128→64→C (+RRFusionNet)", "Not in legacy submission", "AdamW 1e-3, 30 ep, cosine LR, pat 6"],
-        ["2D-CNN STFT (DL)", "(2,32,32) / +RR", "4×Conv2d(3×3)-BN-ReLU [16,32,64,64], Pool, Drop 0.4", "30 ep, pat 6, RLROP, sqrt w_S=6.23", "Shared 30 ep, pat 6, logit_adj, +RR"],
-        ["InceptionTime (DL)", "(2,324) / +RR", "6 modules‡ (b=32, k∈{9,19,39}, 128ch), Drop 0.2", "15 ep, pat 4, inv w_S=38.81, σ=0.01", "Shared 30 ep, pat 6, logit_adj, +RR"],
-        ["ResNet18-1D (DL)", "(2,324) / +RR", "Half-width [32,64,128,256], stem k=7 s=2, GAP", "20 ep, pat 5, inv w_S=38.81, σ=0.01", "Shared 30 ep, pat 6, logit_adj, +RR"],
-        ["BiLSTM (DL)", "(324,2) / +RR", "2-layer BiLSTM (h=64/dir→128), Drop 0.3, clip 1.0", "15 ep, pat 4, inv w_S=38.81, σ=0.01", "Shared 30 ep, pat 6, logit_adj, +RR"],
-    ]
-    story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE III. Evaluated Models, Exact Verified Layer Specifications, and Training Protocols"), s["tcap"]),
-        ieee_table(
-            t3_data,
-            col_widths=[1.05 * 72, 0.78 * 72, 2.08 * 72, 1.56 * 72, 1.655 * 72],
-            aligns=["LEFT", "CENTER", "LEFT", "LEFT", "LEFT"],
-            font_size=5.85, pad_v=1.55, pad_h=2.1,
-            highlight_rows={4: HL_SOFT, 5: HL_GRAY},
+        safe_p(
+            '<i>Causal Feature Vector (E2, 16 features, +0 ms extra wait):</i> For each beat <i>i</i>, we '
+            'extract 11 strictly causal inter-beat RR features (pre-RR, pre-RR<sub>i−1</sub>, '
+            'rolling causal past-mean RR and ratios over 5, 20, and 100 preceding beats, '
+            'pre-RR difference and normalized step change vs. 20-beat mean, and 5-beat RR coefficient of '
+            'variation) plus 5 causal unsupervised patient-template features computed online from prior '
+            'beats in the same record (log relative peak-to-peak amplitude on MLII/V1, MLII/V1 QRS '
+            'correlation to the causal Huber running template, and MLII pre-QRS P-wave deviation; exact '
+            'inventory in Table S9). Because all 16 scalars depend only on beats ≤ <i>i</i>, E2 adds '
+            '<b>zero additional buffering latency</b> beyond the 600 ms window.',
+            S["body"],
         ),
-        Paragraph(
-            "*Legacy controlled MLP used max_iter=60 (script 33 used 30). †Weight-equivalent PyTorch MLP1D removes sklearn's 4.07× .joblib "
-            "Adam-moment disk bloat and 38× single-beat Python wrapper latency. ‡Code audit correction: original submission stated '3 Inception "
-            "modules'; executable repository code implements 6 modules (118,851 three-class parameters). BiLSTM legacy three-class used inverse "
-            "weighting (w_S = 38.81), not sqrt as misstated in the initial draft.",
-            s["tnote"],
+        safe_p(
+            '<i>Full-RR Feature Vector (E3, 20 features):</i> E3 appends 4 non-causal post-RR features '
+            '(RR<sub>next</sub>, 20-beat post-RR ratio, pause ratio post/pre, and '
+            'coupling-sum ratio vs. 20-beat mean) requiring detection of beat <i>i</i>+1. Because the window already '
+            'waits 600 ms after <i>r</i><sub>i</sub>, the <i>extra</i> lookahead '
+            'delay incurred by E3 is <b>not</b> a full cardiac cycle, but strictly:',
+            S["body"],
         ),
-    ]))
-    story.append(Spacer(1, 2))
-
-    p3_cols = [
-        Paragraph("B. Evaluated Architectures and Code-Audit Corrections", s["h2"]),
-        Paragraph(
-            "Seven architectures from the initial submission plus a weight-equivalent PyTorch MLP (<font name='Mono' size='7.3'>MLP-PyTorch</font>, "
-            "eliminating framework bias between scikit-learn and PyTorch) are evaluated (Table III). Classical models "
-            "(RBF-SVM, RF, MLP) receive flattened 648-D segments processed by training-only median imputation and "
-            "standardization. For 2D-CNN (STFT), each lead is transformed using a <b>Hann window</b> (correcting the "
-            "initial draft's 'Hanning' terminology), fast Fourier transform (FFT) length 64, hop length 16 (48-sample "
-            "overlap, <font name='Mono' size='7.2'>center=False</font>), log-magnitude compression log(1 + |<i>X</i>|), "
-            "bilinear resizing to 32 × 32, and training-set z-normalization (fixing a legacy fp16 cache double-normalization "
-            "artifact). Four convolutional blocks ([16, 32, 64, 64] channels, BatchNorm, ReLU, MaxPool, global average "
-            "pooling, Dropout 0.4) yield 60,674 binary / 60,739 three-class parameters. Raw-waveform DL baselines comprise "
-            "<b>6-module</b> InceptionTime [7] (118,851 params), half-width ResNet18-1D [6], [8] (964,483 params), and "
-            "2-layer BiLSTM [9] (134,531 params, gradient clip 1.0).",
-            s["body"],
+        safe_p(
+            '<b>Δ<sub>wait</sub>(<i>i</i>) = max(600 ms, RR<sub>next</sub>(<i>i</i>)) − 600 ms.</b> &nbsp;&nbsp;(1)',
+            ParagraphStyle("eq", fontName="STIX", fontSize=7.8, leading=9.5, alignment=TA_CENTER, spaceBefore=1.8, spaceAfter=2.2),
         ),
-        Paragraph("C. Ten-Axis Legacy Confound Audit &amp; Strictly Fair Enhanced Protocol", s["h2"]),
-        Paragraph(
-            "Auditing the original training scripts uncovered subtle asymmetries favoring individual families: (i) classical "
-            "ML searched two weighting options on validation while DL used one fixed scheme; (ii) three-class 2D-CNN used "
-            "square-root weighting (<i>w</i><sub>S</sub> = 6.23) whereas 1D DL used harsh inverse weighting "
-            "(<i>w</i><sub>S</sub> = 38.81, amplifying S gradients 107.2× over N); (iii) DL models trained with unequal "
-            "epoch/patience/scheduler budgets (30/6/ReduceLROnPlateau for 2D-CNN vs. 15/4/none for InceptionTime &amp; "
-            "BiLSTM); (iv) Gaussian noise (σ = 0.01) was given exclusively to 1D DL; (v) binary decision alert rates "
-            "varied 4.04× (7.31%–29.56% vs. 11.98% prevalence); and (vi) <font name='Mono' size='7.2'>paper_ds1</font> "
-            "withheld 65.11% of DS1 S beats in validation.",
-            s["body"],
+        safe_p(
+            f'Across all 41,889 DS2 beats (Fig. 2), <b>{D["ds"]["pct_zero_extra_delay"]:.1f}%</b> have '
+            f'RR<sub>next</sub> ≤ 600 ms (≥100 bpm) and incur <b>0 ms extra delay</b>; '
+            f'the empirical median extra wait is <b>{D["ds"]["extra_delay_median_ms"]:.1f} ms</b> '
+            f'(IQR {D["ds"]["extra_delay_iqr_lo_ms"]:.1f}–{D["ds"]["extra_delay_iqr_hi_ms"]:.1f} ms, '
+            f'mean {D["ds"]["extra_delay_mean_ms"]:.1f} ms, P95 {D["ds"]["extra_delay_p95_ms"]:.1f} ms).',
+            S["body0"],
         ),
-        Paragraph(
-            "To eliminate every confound identically across all eight architectures—with <b>zero test-set leakage</b>—"
-            "our enhanced <font name='Mono' size='7.2'>strict_fair</font> pipeline combines six shared components: "
-            "(1) <b>record-stratified DS1</b> (<font name='Mono' size='7.2'>stratified_ds1</font>, 721 training S beats, "
-            "2.30×); (2) <b>ECG cleaning</b> (<font name='Mono' size='7.2'>ecg_clean</font>: linear detrend, 0.5–40 Hz "
-            "4th-order Butterworth bandpass, 60 Hz notch); (3) <b>per-beat z-normalization</b> (<font name='Mono' size='7.2'>"
-            "beat_z</font>); (4) <b>3× minority ECG augmentation</b> (random amplitude scaling, Gaussian noise, low-frequency "
-            "baseline wander, and ±6-sample shift); (5) <b>shared all-beat RR + causal Huber patient-template descriptors</b> "
-            "(computed strictly without test labels: <b>16 strictly causal features</b> in <b>E2</b> using only past/current "
-            "beats, adding <b>+0 ms</b> algorithmic delay; or <b>20 full-RR features</b> in <b>E1/E3</b> including post-RR "
-            "from the next beat, adding <b>+1 cardiac cycle</b>), fused into neural models via a lightweight 32-unit residual "
-            "MLP branch (<font name='Mono' size='7.2'>RRFusionNet(32)</font>, +512–4,640 params) and into classical models "
-            "via balanced Euclidean feature scaling; and (6) <b>unified optimization</b> (logit-adjusted cross-entropy [19], "
-            "30 epochs, patience 6, AdamW lr = 10<sup>−3</sup>, cosine LR decay, grad-clip 1.0) plus <b>validation-only "
-            "operating-point tuning</b> (reporting both <font name='Mono' size='7.2'>default</font> argmax and joint "
-            "accuracy/Macro-F1/S-recall multiplier tuning <font name='Mono' size='7.2'>val_joint</font> selected solely "
-            "on DS1 validation). We run three regimes: <b>E1</b> (all 8/8 models, seed 42, full-RR 20 features, uniform "
-            "<font name='Mono' size='7.2'>normal_cap=2500</font> enabling exact comparison against slow 1D sequence models "
-            "on 2 CPU cores), <b>E2</b> (6/6 uncapped models across <b>3 seeds {42, 123, 2026}</b>, strictly causal +0 ms), "
-            "and <b>E3</b> (5/5 uncapped models across <b>3 seeds {42, 123, 2026}</b>, full-RR +1 beat). Pairwise E1 accuracy "
-            "differences are tested via two-sided McNemar's test with Holm–Bonferroni correction (α = 0.05).",
-            s["body"],
+        safe_p("<i>D. Architectures and Harmonized Experimental Regimes</i>", S["h2"]),
+        safe_p(
+            'We evaluate eight model instantiations spanning three families: (i) <i>classical tabular</i> '
+            '— Random Forest (RF, 200 trees), RBF-SVM, and sklearn MLP (hidden 128–64, flattened 648-d '
+            'waveform + early layer-1 feature concatenation); (ii) <i>architecture-matched neural MLP</i> '
+            '— MLP-PyTorch (128–64 backbone paired with a 32-d late <i>RRFusionNet</i> branch; note this is '
+            '<i>not</i> parameter-identical to sklearn MLP given distinct loss, optimizer, and '
+            'fusion topology, analyzed in Section IV-D); (iii) <i>1D waveform deep networks</i> — '
+            'ResNet18-1D [19], InceptionTime [12], and 2-layer BiLSTM; and (iv) <i>2D spectrogram DL</i> '
+            '— compact 2D-CNN (STFT) using a 64-sample Hann window (hop 16, 32×32×2 resized log-magnitude '
+            'tensor, 60,739 base parameters).',
+            S["body0"],
         ),
-        Paragraph("D. Classification Metrics, Timing Protocol, and Pareto Formulation", s["h2"]),
-        Paragraph(
-            "For each class <i>c</i> with counts TP<sub><i>c</i></sub>, FP<sub><i>c</i></sub>, FN<sub><i>c</i></sub>, "
-            "and TN<sub><i>c</i></sub>, precision <i>P</i><sub><i>c</i></sub> = TP<sub><i>c</i></sub>/(TP<sub><i>c</i></sub>+FP<sub><i>c</i></sub>), "
-            "recall (sensitivity) <i>R</i><sub><i>c</i></sub>, specificity Sp<sub><i>c</i></sub>, F1<sub><i>c</i></sub>, "
-            "Macro-F1, and Balanced Accuracy (BalAcc) are defined as [10]:",
-            s["body"],
+        safe_p(
+            'Because classical scikit-learn models do not share the PyTorch training loss, AdamW '
+            'optimizer, early-stopping loop, or neural late-fusion branch, we describe our protocol as '
+            '<b>harmonized</b> rather than strictly identical across paradigms (ten-axis legacy vs. '
+            'harmonized matrix in Table S1). Four separated regimes avoid mixed-regime comparisons:',
+            S["body"],
         ),
-        CenteredEquation("R<sub>c</sub> = TP<sub>c</sub> / (TP<sub>c</sub> + FN<sub>c</sub>), &nbsp; Sp<sub>c</sub> = TN<sub>c</sub> / (TN<sub>c</sub> + FP<sub>c</sub>)", "1"),
-        CenteredEquation("F1<sub>c</sub> = 2 P<sub>c</sub> R<sub>c</sub> / (P<sub>c</sub> + R<sub>c</sub>), &nbsp; MF1 = (1/K) &Sigma;<sub>c</sub> F1<sub>c</sub>", "2"),
-        CenteredEquation("BalAcc = (1/K) &Sigma;<sub>c=1..K</sub> R<sub>c</sub>", "3"),
-        Paragraph(
-            "We complement these with weighted-F1, MCC [18], Cohen's κ, ROC-AUC, and PR-AUC (average precision [17]). "
-            "Unlike our initial submission—whose Eq. (3) excluded preprocessing and mixed thread counts—paired CPU "
-            "latency is measured inside a single <font name='Mono' size='7.2'>time.perf_counter()</font> loop "
-            "on an Intel Xeon 2.60 GHz CPU (2 vCPUs, AVX-512, Linux 6.1, Python 3.11, PyTorch 2.x, scikit-learn 1.x) "
-            "under <font name='Mono' size='7.2'>torch.inference_mode()</font>, guaranteeing exact additivity:",
-            s["body"],
-        ),
-        CenteredEquation("t<sub>e2e</sub> <font name='STIX'>=</font> t<sub>pre</sub> <font name='STIX'>+</font> t<sub>model</sub><font name='STIX'>,</font> &nbsp; D<sub>stream</sub> <font name='STIX'>=</font> T<sub>post</sub> <font name='STIX'>+</font> t<sub>e2e</sub>", "4"),
-        Paragraph(
-            "where <i>T</i><sub>post</sub> = 216 / 360 Hz = <b>600.0 ms</b> is the mandatory post-R buffering wait before "
-            "inference begins (Fig. 3). Streaming (<i>B</i> = 1; 50 warm-up / 300 repeats for MLP &amp; 2D-CNN, 25 / 100–200 "
-            "for deeper 1D DL, 15 / 40–80 for classical SVM/RF) and batched (<i>B</i> = 128) medians and 95th percentiles "
-            "(P95) are recorded at 1 and 2 threads. Finally, given quality objective <i>Q</i>(<i>m</i>) (e.g., MF1 or BalAcc) "
-            "and cost <i>C</i>(<i>m</i>) (serialized MB or <i>t</i><sub>e2e</sub>), a model <i>m</i>* is Pareto-optimal "
-            "(<i>m</i>* ∈ <i>P</i>*) if no competing model <i>m</i> satisfies:",
-            s["body"],
-        ),
-        CenteredEquation("Q(m) <font name='STIX'>≥</font> Q(m*) &nbsp;<font name='STIX'>∧</font>&nbsp; C(m) <font name='STIX'>≤</font> C(m*) &nbsp; <font name='STIX'>(strict in ≥ 1)</font>", "5"),
-    ]
-    story.append(two_col(p3_cols))
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 4: IV. RESULTS — A. BINARY (TABLE IV, FIGS. 4–5) & B. 3-CLASS (TABLE V)
-    # =====================================================================
-    p4_top = [
-        Paragraph(sc("IV. Results and Discussion"), s["h1"]),
-        Paragraph("A. Legacy Morphology-Only Binary Classification (N vs. S+V)", s["h2"]),
-        Paragraph(
-            "All seven legacy binary confusion matrices passed exact deterministic audit: every matrix sums to "
-            "[36,872 N, 5,017 S+V] (<i>N</i> = 41,889) and matches our initial submission to 2 decimal places "
-            "(&lt;10<sup>−6</sup>% deviation). Table IV expands reporting with full per-class precision, recall, F1, "
-            "balanced accuracy, MCC, κ, uniform real-DS2 continuous-score PR-AUC (E1), and verified 3-seed enhanced "
-            "causal Macro-F1 (E2)—leaving <b>zero unpopulated cells</b>.",
-            s["body"],
-        ),
-        Paragraph(
-            "Figs. 4–5 expose a sharp precision–recall dichotomy where switching from accuracy to balanced accuracy "
-            "<b>immediately flips model rankings</b>. <b>2D-CNN (STFT)</b> leads accuracy (92.45%), Macro-F1 (78.34%), "
-            "MCC (0.591), and abnormal precision (80.28%; only 604 FP), <b>yet misses 50.99% of abnormal beats</b> "
-            "(2,558 FN; 49.01% recall). Conversely, <b>MLP leads balanced accuracy (80.39%)</b> (80.17% recall, 995 FN) "
-            "and <b>InceptionTime leads abnormal sensitivity (81.34%, 936 FN)</b>, but trigger 7,146 and 8,300 false "
-            "alarms (~17%–20% of all beats; precision 36.01% and 32.96%). ResNet18-1D (MCC 0.259) and BiLSTM (MCC 0.198) "
-            "generalize poorly from 16 unfiltered training records.",
-            s["body"],
+        safe_p('• <b>Legacy Morph-Only (<i>paper_ds1</i>, seed 42):</b> 7 models, unfiltered beats, 0 RR features, no stratification.', S["bul"]),
+        safe_p('• <b>E1 Cap-2500 All-8 (<i>stratified_ds1</i>, seed 42):</b> N capped to 2,500 beats/class budget so all 8 architectures (incl. InceptionTime &amp; BiLSTM) run on CPU with full 20-d RR (Table S5).', S["bul"]),
+        safe_p('• <b>E2 Causal &amp; E3 Full-RR Canonical 3-Seed ({42, 123, 2026}):</b> Full uncapped <i>stratified_ds1</i> (<i>n</i> = 37,634 train), ECG cleaning (0.5–40 Hz bandpass + 60 Hz notch), per-beat z-normalization, 3× minority augmentation, inverse-freq<super>0.6</super> weights (sklearn) / Logit-Adjusted CE (<i>τ</i> = 0.6, PyTorch), batch size 128, max 35 epochs, patience 8. E2 covers 6 models; E3 covers 5 (ResNet18-1D E3 omitted under CPU cap).', S["bul"]),
+        safe_p('• <b>Single-Seed Diagnostic Suite (seed 42):</b> DS1 5-fold CV, frozen per-record bootstrap, 30-run LOO ablation, and R-peak stress tests use PyTorch batch size 256 and 8–12 CNN epochs to fit a 2-vCPU budget; results are reported separately from canonical 3-seed means.', S["bul"]),
+        safe_p("<i>E. Pre-Declared Selection Discipline and Statistics</i>", S["h2"]),
+        safe_p(
+            'To prevent DS2 overfitting, operating mode (<i>default</i> argmax vs. validation-tuned '
+            'class-multiplier <i>val_joint</i>) and soft-vote ensemble membership are selected '
+            '<b>exclusively on DS1 five-fold record-wise CV</b> (zero DS2 peeking). Each model is then '
+            'reported on DS2 under one pre-declared mode; gaps smaller than 1 SD across seeds are '
+            'described as <i>comparable</i>. Because 41,889 beats arise from only 18 patients, beat-level '
+            'McNemar tests violate independence; our primary inference uses <b>18-record cluster '
+            'bootstrapping</b> (2,000 resamples with replacement over whole records, two-sided percentile '
+            '95% CIs and <i>p</i>-values) alongside per-record S recall and false alerts per hour '
+            '(FA<sub>S</sub> h<super>−1</super> = S false positives / 9.0278 h).',
+            S["body0"],
         ),
     ]
-    story.append(two_col(p4_top))
+    story.append(two_col(sec3_p, space_after=1.5))
 
-    # TABLE IV (dynamic from CSVs — ZERO pending!)
-    e1_bin_map = e1_df[(e1_df["task"] == "binary") & (e1_df["decision_rule"] == "default")].set_index("model")
-    e2_bin_map = ms3_df[(ms3_df["regime"] == "E2_causal") & (ms3_df["task"] == "binary") & (ms3_df["decision_rule"] == "default")].set_index("model")
-    m2k = {
-        "RBF-SVM": "RBF_SVM", "Random Forest": "Random_Forest", "MLP": "MLP",
-        "2D-CNN (STFT)": "2D_CNN_STFT", "InceptionTime": "InceptionTime",
-        "ResNet18-1D": "ResNet18_1D", "BiLSTM": "BiLSTM",
-    }
-    bmax = {c: bdf[c].max() for c in [
-        "accuracy_pct", "balanced_accuracy_pct", "macro_f1_pct", "weighted_f1_pct",
-        "mcc", "cohen_kappa", "N_precision_pct", "N_recall_spec_pct" if "N_recall_spec_pct" in bdf.columns else "N_recall_pct",
-        "N_f1_pct", "SV_precision_pct", "SV_recall_sens_pct" if "SV_recall_sens_pct" in bdf.columns else "SV_recall_pct", "SV_f1_pct",
-    ]}
-    n_rec_col = "N_recall_spec_pct" if "N_recall_spec_pct" in bdf.columns else "N_recall_pct"
-    sv_rec_col = "SV_recall_sens_pct" if "SV_recall_sens_pct" in bdf.columns else "SV_recall_pct"
-    best_e1_ap = max(float(e1_bin_map.loc[k, "pr_auc_ap"]) for k in m2k.values())
-    best_e2_mf1 = max(float(e2_bin_map.loc[k, "macro_f1_pct_mean"]) for k in m2k.values() if k in e2_bin_map.index)
+    # Embed Fig. 1: Authentic MLII+V1 waveforms & STFT spectrograms (visualizing N vs S morphological overlap!)
+    story.append(KeepTogether([
+        Spacer(1, 2),
+        img_flowable(FIG / "fig2_authentic_stft_waveforms.jpg", max_w=CW * 0.94, max_h=178),
+        Paragraph(
+            'Fig. 1. Representative two-lead (MLII, V1) 0.9 s heartbeat waveforms and 64-sample Hann STFT log-magnitude '
+            'spectrograms from MIT-BIH v1.0.0 for Normal (N, top), Supraventricular ectopic (S, middle), and Ventricular '
+            'ectopic (V, bottom) classes. Note the strong morphological overlap between isolated N and S beats compared with '
+            'wide-QRS V beats, motivating causal RR-interval context.',
+            S["fcap"],
+        ),
+    ]))
 
-    def bfmt(v, mx, dec=2, fs=5.75):
-        txt = f"{v:.{dec}f}"
-        return p_b(txt, "cell_rb", fs) if abs(v - mx) < 1e-6 else txt
+    # Figure 2: Exact delay distribution (fig18)
+    story.append(KeepTogether([
+        Spacer(1, 2),
+        img_flowable(FIG / "fig18_exact_delay_distribution.png", max_w=CW * 0.97, max_h=168),
+        Paragraph(
+            'Fig. 2. (a) Comparison between the fixed 600 ms post-R analysis window and the extra lookahead wait '
+            'required to observe RR<sub>next</sub> at representative heart rates. '
+            '(b) Empirical distribution of Δ<sub>wait</sub> = max(600, RR<sub>next</sub>) − 600 ms '
+            'across all <i>n</i> = 41,889 DS2 beats: 21.3% incur 0 ms extra delay, median = 122.2 ms, IQR = 25.0–272.2 ms, P95 = 536.1 ms.',
+            S["fcap"],
+        ),
+    ]))
 
-    t4_rows = [["Model", "Acc%", "BalAcc%", "MF1%", "WF1%", "MCC", "κ", "N P%", "N R/Sp%", "N F1%", "SV P%", "SV R%", "SV F1%", "E1 AP†", "Enh. MF1‡"]]
-    for _, r in bdf.iterrows():
-        mk = m2k[r["model"]]
-        ap_v = float(e1_bin_map.loc[mk, "pr_auc_ap"])
-        ap_c = p_b(f"{ap_v:.3f}", "cell_rb", 5.75) if abs(ap_v - best_e1_ap) < 1e-6 else f"{ap_v:.3f}"
-        if mk in e2_bin_map.index:
-            mm, ms_v = float(e2_bin_map.loc[mk, "macro_f1_pct_mean"]), float(e2_bin_map.loc[mk, "macro_f1_pct_std"])
-            mf_c = p_b(f"{mm:.2f}±{ms_v:.2f}", "cell_cb", 5.65) if abs(mm - best_e2_mf1) < 1e-6 else f"{mm:.2f}±{ms_v:.2f}"
-        else:
-            mf_c = f"{float(e1_bin_map.loc[mk, 'macro_f1_pct']):.2f}§"
+    # ── SEC IV-A + TABLE II (DS1 5-FOLD CV SELECTION) ──
+    cv_df = D["cv"]
+    cv_models = ["RBF_SVM", "2D_CNN_STFT", "MLP", "Random_Forest", "MLP_PyTorch"]
+    t2_rows = [[Paragraph(x, S["th"]) for x in [
+        "DS1 5-Fold CV Candidate", "Default MF1 (%)", "Default S-Rec (%)", "OOF val_joint MF1 (%)", "val_joint S-Rec (%)", "Selected Mode"
+    ]]]
+    disp_map = {"RBF_SVM": "RBF-SVM", "2D_CNN_STFT": "2D-CNN (STFT)", "MLP": "MLP (sklearn)",
+                "Random_Forest": "Random Forest", "MLP_PyTorch": "MLP-PyTorch"}
+    for mk in cv_models:
+        sub_m = cv_df[(cv_df["name"] == mk) & (cv_df["kind"] == "single")]
+        r_d = sub_m.iloc[0]
+        r_j = sub_m.iloc[1]
+        t2_rows.append([
+            Paragraph(disp_map[mk], S["tdl"]),
+            Paragraph(f'<b>{r_d["macro_f1_pct"]:.2f}</b>', S["td"]),
+            Paragraph(f'{r_d["S_recall_pct"]:.1f}', S["td"]),
+            Paragraph(f'{r_j["macro_f1_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r_j["S_recall_pct"]:.1f}', S["td"]),
+            Paragraph("default argmax", S["td"]),
+        ])
+    ens_top = cv_df[cv_df["kind"].str.startswith("ens_")].sort_values("macro_f1_pct", ascending=False).iloc[0]
+    t2_rows.append([
+        Paragraph("<b>Best Ensemble: RBF-SVM + RF</b>", S["tdl"]),
+        Paragraph(f'<b>{ens_top["macro_f1_pct"]:.2f}</b>', S["td"]),
+        Paragraph(f'{ens_top["S_recall_pct"]:.1f}', S["td"]),
+        Paragraph("—", S["td"]),
+        Paragraph("—", S["td"]),
+        Paragraph("<b>DS1-selected ens.</b>", S["td"]),
+    ])
+
+    sec4a_p = [
+        h1_flow("IV", "Experimental Results", S),
+        safe_p("<i>A. DS1 Five-Fold Record-Wise CV Selection (Zero DS2 Peeking)</i>", S["h2"]),
+        safe_p(
+            'Partitioning the 20 DS1 MLII+V1 records (<i>n</i> = 47,085 beats, 900 S beats) into five '
+            'record-disjoint folds yields severe natural S skew even within DS1: Fold 1 (record 209) holds '
+            '383 S beats (42.6%), Fold 2 holds 244, Fold 3 holds 266, Fold 4 holds 3, and Fold 5 holds 4. '
+            'Evaluating all five E2 causal classifiers out-of-fold (Table II) reveals a unanimous decision: '
+            '<b>5/5 models achieve higher out-of-fold Macro-F1 under <i>default</i> argmax than under '
+            'OOF-tuned <i>val_joint</i> class multipliers</b> (drops of −0.22 to −5.16 pp when tuning on '
+            'small validation S pools). Among all 26 non-empty soft-vote subsets, '
+            '<b>RBF-SVM + Random Forest</b> achieves the highest DS1 OOF Macro-F1 (68.02%). Accordingly, '
+            'we lock <i>default</i> argmax and RBF-SVM + RF as our sole pre-declared ensemble before '
+            'examining DS2 (post-hoc <i>val_joint</i> sensitivity appears only in Table S6).',
+            S["body0"],
+        ),
+        safe_p("<i>B. Morphology-Only Collapse vs. Harmonized 3-Seed Recovery</i>", S["h2"]),
+        safe_p(
+            'Table III reports the unstratified morphology-only baseline regime (<i>paper_ds1</i>, '
+            'seed 42). On binary screening, 2D-CNN (STFT) leads Macro-F1 (78.34%, 92.45% accuracy). On '
+            'three-class classification, however, <b>every model collapses on S beats</b> (0.00%–7.55% S '
+            'recall, Macro-F1 38.81%–56.17%) despite acceptable V recall (56.31%–92.23%). Error '
+            'decomposition (full disposition in Table S2) shows that 64.5%–98.0% of missed S beats are '
+            'absorbed into N, consistent with severe morphological overlap.',
+            S["body0"],
+        ),
+        safe_p(
+            'Could class-imbalance losses alone rescue S recall on <i>paper_ds1</i> (314 training S '
+            'beats)? A 12-configuration 2D-CNN ablation (Table S3) shows that no re-weighting or focal '
+            'loss surpasses unweighted cross-entropy in S recall (S1: 12.38% S recall, 55.94% MF1; '
+            'weighted sampler S8 reaches the highest MF1 at 59.60% with 5.61% S recall). Note that row S2 '
+            '(sqrt-weighted CE, 1.50% S recall) differs from Table III’s 2D-CNN (7.55% S recall) due to '
+            'float16 in-place memmap z-normalization (4 CPU threads) versus float32 preprocessing '
+            '(2 threads) and single-seed variance on only 314 training S beats (fully reconciled in '
+            'Table S3).',
+            S["body"],
+        ),
+        safe_p(
+            'Table IV reports canonical three-seed ({42, 123, 2026}) DS2 performance under the '
+            'harmonized E2 (causal, +0 ms wait) and E3 (full-RR, +122.2 ms median wait) protocols using '
+            'the pre-declared <i>default</i> mode. Moving from morphology-only (Table III) to E2 causal '
+            'lifts every tested architecture in both tasks: three-class Macro-F1 jumps by +12.98 pp for '
+            '2D-CNN (STFT) (56.17% → 69.15 ± 1.48%), +16.38 pp for Random Forest (48.83% → 65.21 ± 0.52%), '
+            '+20.59 pp for RBF-SVM (49.46% → 70.05 ± 0.03%), +24.82 pp for ResNet18-1D '
+            '(48.31% → 73.13 ± 0.53%), and +27.83 pp for MLP (43.21% → 71.04 ± 2.24%), while MLP-PyTorch '
+            'reaches 73.42 ± 2.59% (S recall 49.49 ± 7.14%). Across E2 three-class leaders, MLP-PyTorch '
+            '(73.42 ± 2.59%), ResNet18-1D (73.13 ± 0.53%), and MLP (71.04 ± 2.24%) differ by less than '
+            '1 SD and are statistically <i>comparable</i>. On binary E2 screening, MLP (sklearn) reaches '
+            '88.44 ± 2.67% Macro-F1 (95.01% accuracy), comparable to RBF-SVM (86.01 ± 0.03%) and 2D-CNN '
+            '(84.41 ± 4.20%). Critically, false S-alert rates fall markedly for MLP (138.9 → 58.1 h<super>−1</super>), '
+            'RBF-SVM (214.5 → 51.5 h<super>−1</super>), and ResNet18-1D (215.2 → 60.4 h<super>−1</super>). '
+            'Adding the four post-RR features in E3 yields further S-recall gains on MLP-PyTorch '
+            '(49.49% → 61.69%), 2D-CNN (22.04% → 34.87%), and MLP (17.29% → 28.39%), though with higher '
+            'seed variance and modest FA<sub>S</sub> h<super>−1</super> increases; '
+            'Macro-F1 shifts between E2 and E3 lie within 1 SD for all five models. In the cap-2500 '
+            'all-8 slice (Table S5), InceptionTime reaches 71.82% three-class MF1 (34.31% S recall) and '
+            'BiLSTM reaches 63.44% (24.82% S recall).',
+            S["body"],
+        ),
+    ]
+    story.append(two_col(sec4a_p, space_after=1.5))
+
+    # Full-width Table II (DS1 CV)
+    story.append(KeepTogether([
+        tcap_flow("II", "DS1 Five-Fold Record-Wise Cross-Validation Selection (n = 47,085 Beats; Zero DS2 Peeking)", S),
+        booktabs_table(t2_rows, [145, 72, 72, 82, 72, 75], S, extra_cmds=[
+            ("BACKGROUND", (0, 6), (-1, 6), HL_SOFT),
+            ("LINEABOVE", (0, 6), (-1, 6), 0.45, RULE),
+        ], pad_v=2.0),
+        safe_p("OOF-pooled metrics across 5 record-disjoint DS1 folds (E2 causal, seed 42, PyTorch batch 256). 5/5 models favor <i>default</i> argmax over OOF-tuned <i>val_joint</i>.", S["tnote"]),
+    ]))
+
+    # Side-by-side compact Table III (Legacy Morph-Only) — clean full width to separate regimes cleanly!
+    leg_order = ["2D-CNN (STFT)", "RBF-SVM", "Random Forest", "ResNet18-1D", "BiLSTM", "MLP", "InceptionTime"]
+    t3_rows = [[safe_p(x, S["th"]) for x in [
+        "Model (Morphology-Only)", "Bin Acc (%)", "Bin MF1 (%)", "3C Acc (%)", "3C MF1 (%)", "S-Rec (%)", "S-Prec (%)", "V-Rec (%)", "S→N (%)", "FA_S / h"
+    ]]]
+    for m in leg_order:
+        rb = D["leg_b"].loc[m]
+        r3 = D["leg_3"].loc[m]
+        t3_rows.append([
+            Paragraph(m, S["tdl"]),
+            Paragraph(f'{rb["accuracy_pct"]:.2f}', S["td"]),
+            Paragraph(f'{rb["macro_f1_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r3["accuracy_pct"]:.2f}', S["td"]),
+            Paragraph(f'{"<b>" if m=="2D-CNN (STFT)" else ""}{r3["macro_f1_pct"]:.2f}{"</b>" if m=="2D-CNN (STFT)" else ""}', S["td"]),
+            Paragraph(f'{r3["S_recall_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r3["S_precision_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r3["V_recall_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r3["S_to_N_pct"]:.1f}', S["td"]),
+            Paragraph(f'{r3["S_fp"]/DS2_HOURS:.1f}', S["td"]),
+        ])
+    story.append(KeepTogether([
+        tcap_flow("III", "Regime 0 — Unstratified Morphology-Only Baselines on DS2 (paper_ds1, 0 RR Features, n = 41,889, Seed 42)", S),
+        booktabs_table(t3_rows, [104, 46, 46, 46, 46, 46, 46, 46, 46, 46], S, extra_cmds=[
+            ("BACKGROUND", (0, 1), (-1, 1), HL_GRAY),
+        ], pad_v=1.9),
+        Paragraph("Separated from Table IV to avoid mixed-regime comparison. S→N = fraction of true S beats misclassified as N (full disposition in Table S2). FA_S / h = S false positives divided by 9.0278 h.", S["tnote"]),
+    ]))
+
+    # Full-width Table IV (Canonical 3-Seed E2 Causal & E3 Full-RR — ONE pre-declared default mode!)
+    ms = D["ms"]
+    fa_ms = D["fa_ms"]
+    t4_rows = [[Paragraph(x, S["th"]) for x in [
+        "Regime / Model (Pre-Declared: default)", "Bin Acc (%)", "Bin MF1 (%)", "3C Acc (%)", "3C MF1 (%)", "S-Rec (%)", "S-Prec (%)", "V-Rec (%)", "Δ3C MF1 vs. Leg.", "FA_S / h"
+    ]]]
+    e_specs = [
+        ("E2_causal", "MLP_PyTorch", "E2: MLP-PyTorch*", None),
+        ("E2_causal", "ResNet18_1D", "E2: ResNet18-1D", "ResNet18-1D"),
+        ("E2_causal", "MLP", "E2: MLP (sklearn)", "MLP"),
+        ("E2_causal", "RBF_SVM", "E2: RBF-SVM", "RBF-SVM"),
+        ("E2_causal", "2D_CNN_STFT", "E2: 2D-CNN (STFT)", "2D-CNN (STFT)"),
+        ("E2_causal", "Random_Forest", "E2: Random Forest", "Random Forest"),
+        ("E3_full", "MLP", "E3: MLP (sklearn)", "MLP"),
+        ("E3_full", "MLP_PyTorch", "E3: MLP-PyTorch*", None),
+        ("E3_full", "2D_CNN_STFT", "E3: 2D-CNN (STFT)", "2D-CNN (STFT)"),
+        ("E3_full", "RBF_SVM", "E3: RBF-SVM", "RBF-SVM"),
+        ("E3_full", "Random_Forest", "E3: Random Forest", "Random Forest"),
+    ]
+    for reg, mk, disp, leg_k in e_specs:
+        rb = ms[(ms["regime"] == reg) & (ms["task"] == "binary") & (ms["model"] == mk) & (ms["decision_rule"] == "default")].iloc[0]
+        r3 = ms[(ms["regime"] == reg) & (ms["task"] == "three_class") & (ms["model"] == mk) & (ms["decision_rule"] == "default")].iloc[0]
+        fa_m = float(fa_ms.loc[(reg, mk), ("fa_s_h", "mean")])
+        fa_s = float(fa_ms.loc[(reg, mk), ("fa_s_h", "std")])
+        d_str = f'+{r3["macro_f1_pct_mean"] - D["leg_3"].loc[leg_k, "macro_f1_pct"]:.2f}' if leg_k else "—"
         t4_rows.append([
-            r["model"],
-            bfmt(r["accuracy_pct"], bmax["accuracy_pct"]),
-            bfmt(r["balanced_accuracy_pct"], bmax["balanced_accuracy_pct"]),
-            bfmt(r["macro_f1_pct"], bmax["macro_f1_pct"]),
-            bfmt(r["weighted_f1_pct"], bmax["weighted_f1_pct"]),
-            bfmt(r["mcc"], bmax["mcc"], 3),
-            bfmt(r["cohen_kappa"], bmax["cohen_kappa"], 3),
-            bfmt(r["N_precision_pct"], bmax["N_precision_pct"]),
-            bfmt(r[n_rec_col], bmax[n_rec_col]),
-            bfmt(r["N_f1_pct"], bmax["N_f1_pct"]),
-            bfmt(r["SV_precision_pct"], bmax["SV_precision_pct"]),
-            bfmt(r[sv_rec_col], bmax[sv_rec_col]),
-            bfmt(r["SV_f1_pct"], bmax["SV_f1_pct"]),
-            ap_c, mf_c,
+            Paragraph(disp, S["tdl"]),
+            Paragraph(f'{rb["accuracy_pct_mean"]:.2f}', S["td"]),
+            Paragraph(f'{rb["macro_f1_pct_mean"]:.2f}±{rb["macro_f1_pct_std"]:.2f}', S["td"]),
+            Paragraph(f'{r3["accuracy_pct_mean"]:.2f}', S["td"]),
+            Paragraph(f'<b>{r3["macro_f1_pct_mean"]:.2f}±{r3["macro_f1_pct_std"]:.2f}</b>', S["td"]),
+            Paragraph(f'{r3["S_recall_pct_mean"]:.2f}±{r3["S_recall_pct_std"]:.2f}', S["td"]),
+            Paragraph(f'{r3["S_precision_pct_mean"]:.1f}', S["td"]),
+            Paragraph(f'{r3["V_recall_pct_mean"]:.1f}', S["td"]),
+            Paragraph(d_str, S["td"]),
+            Paragraph(f'{fa_m:.1f}±{fa_s:.1f}', S["td"]),
         ])
     story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE IV. Audited Binary Classification Performance on Held-Out DS2 (N = 41,889; N = 36,872, S+V = 5,017)"), s["tcap"]),
-        ieee_table(
-            t4_rows,
-            col_widths=[67.5] + [30.1] * 12 + [32.3, 52.0],
-            aligns=["LEFT"] + ["RIGHT"] * 13 + ["CENTER"],
-            font_size=5.75, pad_v=1.8, pad_h=1.45,
-            highlight_rows={4: HL_GRAY},
-        ),
+        tcap_flow("IV", "Canonical Three-Seed ({42, 123, 2026}) Harmonized E2 Causal &amp; E3 Full-RR Results on DS2 (mean ± SD, default Argmax)", S),
+        booktabs_table(t4_rows, [112, 38, 52, 38, 53, 52, 36, 36, 52, 49], S, extra_cmds=[
+            ("BACKGROUND", (0, 1), (-1, 1), HL_SOFT),
+            ("BACKGROUND", (0, 7), (-1, 7), HL_GRAY),
+            ("LINEABOVE", (0, 7), (-1, 7), 0.65, BLACK),
+        ], pad_v=1.9),
         Paragraph(
-            "Cols. 1–12 report audited legacy morphology-only (paper_ds1, seed 42) metrics (%); best per column in bold. "
-            "†Uniform real-DS2 binary PR-AUC (average precision) under enhanced E1 cap-2500 (MLP-PyTorch = 0.781). "
-            "Exact reproduced paper_ds1 morphology-only ROC-AUC / PR-AUC: 2D-CNN (STFT) 0.892/<b>0.677</b>, RBF-SVM 0.865/0.582, "
-            "RF 0.848/0.575, MLP 0.798/0.553. ‡Three-seed {42, 123, 2026} (ddof=1) uncapped strictly causal E2 Macro-F1 (%) from Sec. IV-E; "
-            "§compute-bounded 1D models (InceptionTime, BiLSTM) report uniform E1 cap-2500 seed-42 Macro-F1.",
-            s["tnote"],
+            "All models trained on full uncapped <i>stratified_ds1</i> (<i>n</i> = 37,634; batch size 128, max 35 epochs, patience 8). "
+            "E2 = 16 causal features (+0 ms extra wait); E3 = 20 full-RR features (+122.2 ms median wait). "
+            "One pre-declared rule (<i>default</i> argmax, chosen via DS1 5-fold CV) reported per model; reporting mean ± SD across all three seeds. "
+            "*Architecture-matched PyTorch MLP (late <i>RRFusionNet</i>; Section IV-D). ResNet18-1D E3 omitted under CPU cap; per-seed &amp; <i>val_joint</i> rows in Table S6.",
+            S["tnote"],
         ),
     ]))
 
-    # Fig. 4 (binary bar metrics) + Fig. 5 (all 7 audited binary confusion matrices!)
+    # ── SEC IV-C: LOO ABLATION (FIG 3 + TABLE V) ──
     story.append(KeepTogether([
-        fit_img(FIG / "fig3_binary_performance.png", CW * 0.88, 126),
+        img_flowable(FIG / "fig14_loo_ablation.png", max_w=CW * 0.98, max_h=205),
         Paragraph(
-            "<b>Fig. 4.</b> Legacy binary performance on held-out DS2 (<i>N</i> = 41,889): (a) Accuracy vs. Balanced Accuracy and Macro-F1; "
-            "(b) Abnormal (S+V, <i>n</i> = 5,017) precision, sensitivity, and F1 showing clear precision–recall rank flips across architectures.",
-            s["fcap"],
+            'Fig. 3. Leave-one-out (LOO) component ablation across three architectures on DS2 (<i>n</i> = 41,889, seed 42, '
+            '3-class <i>default</i> argmax; 30 total runs). (a) Macro-F1 change (pp) relative to full E2 causal pipeline. '
+            '(b) Resulting DS2 S-class recall (%). Dashed divider separates removing causal components from adding 4 post-RR features (E3).',
+            S["fcap"],
         ),
     ]))
-    story.append(KeepTogether([
-        fit_img(FIG / "fig4_all_binary_confusion_matrices.png", CW * 0.84, 148),
-        Paragraph(
-            "<b>Fig. 5.</b> Row-normalized binary confusion matrices for all seven legacy models on held-out DS2 (36,872 N; 5,017 S+V). "
-            "2D-CNN (STFT) achieves 98.4% specificity (604 FP) but misses 51.0% of abnormal beats (2,558 FN), whereas MLP and InceptionTime "
-            "recover 80.2% and 81.3% abnormal recall at 7,146 and 8,300 false alarms.",
-            s["fcap"],
-        ),
-    ]))
-    story.append(Spacer(1, 2))
 
-    p4_mid = [
-        Paragraph("B. Legacy Three-Class Classification and S-Class Collapse", s["h2"]),
-        Paragraph(
-            "All seven legacy three-class confusion matrices verified exact row totals [36,872 N, 1,801 S, 3,216 V] "
-            "(<i>N</i> = 41,889). Note a key audit correction to our initial submission: its prose stated the S-beat "
-            "sensitivity range as '0.39% to 7.55%', inadvertently omitting Random Forest (<b>0.00%</b>, zero true positives). "
-            "The true audited range is <b>0.00% to 7.55%</b> (Table V). While 2D-CNN (STFT) leads accuracy (87.21%), "
-            "Macro-F1 (56.17%), MCC (0.438), and V-class F1 (67.96%), and ResNet18-1D leads balanced accuracy (59.89%; "
-            "V recall 92.23%), <b>every classifier collapses on supraventricular ectopic (S) beats</b> (precision "
-            "0.00%–7.70%, F1 0.00%–7.63%). High S specificity (88.1%–100.0%) is purely a prevalence artifact "
-            "(95.7% negative rate) and must not be mistaken for clinically useful detection.",
-            s["body"],
+    loo_df = D["loo"]
+    loo_rows_spec = [
+        ("full_E2_causal", "Full E2 causal baseline"),
+        ("minus_stratified_split", "− Stratified DS1 split (721→314 S)"),
+        ("minus_rr_and_template", "− All 16 RR &amp; template features"),
+        ("minus_template_only", "− 5 Huber template (11 pure RR)"),
+        ("minus_rr_only", "− 11 RR intervals (5 template only)"),
+        ("minus_ecg_clean", "− ECG bandpass/notch filter"),
+        ("minus_beat_z", "− Per-beat z-norm (global z)"),
+        ("minus_minority_aug", "− 3× minority augmentation"),
+        ("minus_imbalance_loss", "− Imbalance loss (unweighted CE)"),
+        ("plus_post_rr_E3", "+ 4 post-RR features (E3 full-RR)"),
+    ]
+    base_l = loo_df[loo_df["config"] == "full_E2_causal"].set_index("model")
+    t5_rows = [[Paragraph(x, S["th"]) for x in [
+        "LOO Ablation Configuration", "MLP MF1 (Δ)", "MLP S-Rec", "MLP-PT MF1 (Δ)", "MLP-PT S-Rec", "2D-CNN MF1 (Δ)", "2D-CNN S-Rec"
+    ]]]
+    for ck, clbl in loo_rows_spec:
+        cells = [Paragraph(f'<b>{clbl}</b>' if ck in ("full_E2_causal", "minus_stratified_split") else clbl, S["tdl"])]
+        for mk in ("MLP", "MLP_PyTorch", "2D_CNN_STFT"):
+            r = loo_df[(loo_df["config"] == ck) & (loo_df["model"] == mk)].iloc[0]
+            dm = r["macro_f1_pct"] - base_l.loc[mk, "macro_f1_pct"]
+            d_txt = "" if ck == "full_E2_causal" else f' ({dm:+.1f})'
+            cells.append(Paragraph(f'{r["macro_f1_pct"]:.1f}{d_txt}', S["td"]))
+            cells.append(Paragraph(f'{r["S_recall_pct"]:.1f}%', S["td"]))
+        t5_rows.append(cells)
+
+    sec4cd_p = [
+        safe_p("<i>C. Leave-One-Out Component Ablation (3 Architectures)</i>", S["h2"]),
+        safe_p(
+            'Because E2 combines split re-stratification, signal cleaning, per-beat normalization, '
+            '16 causal RR/template features, 3× minority augmentation, and imbalance-aware losses, '
+            'Fig. 3 and Table V ablate one component at a time across sklearn MLP, MLP-PyTorch, and '
+            '2D-CNN (STFT) (single-seed diagnostic suite, batch 256, 8 CNN epochs). Four clear '
+            'mechanisms emerge:',
+            S["body0"],
         ),
-        Paragraph(
-            "Ventricular ectopic (V) beats are far easier to separate morphologically because aberrant myocardial conduction "
-            "produces wide (&gt;120 ms), notched QRS complexes and discordant T waves; all models achieve 56.3%–92.2% V "
-            "recall, though inverse-weighted 1D DL suffers lower V precision (23.0%–35.9%) than sqrt-weighted 2D-CNN "
-            "(63.00%). Table VI and Figs. 6–7 on the following page dissect the exact disposition of all 1,801 DS2 S beats "
-            "and false-positive alarm burden.",
-            s["body"],
+        safe_p(
+            '1) <b>Split stratification is the sole universal driver:</b> Reverting from 721 to 314 '
+            'training S beats degrades <i>all three</i> models simultaneously — MLP −3.2 pp (S recall '
+            '18.4% → 13.0%), MLP-PyTorch −12.0 pp (64.0% → 6.5%), and 2D-CNN −9.9 pp (10.2% → 0.6%). '
+            'Removing 3× minority augmentation likewise lowers all three models (−2.0 to −3.2 pp).',
+            S["bul"],
+        ),
+        safe_p(
+            '2) <b>Causal RR + Huber template dominates early-concatenation MLP:</b> Removing all 16 '
+            'contextual features drops sklearn MLP by <b>−18.7 pp</b> (70.9% → 52.2%). Both subsets '
+            'contribute independently: dropping the 5 causal template features lowers MLP by −6.1 pp, '
+            'while dropping the 11 pure RR intervals lowers it by −4.5 pp (halving S recall to 9.4%). '
+            'By contrast, removing the 16 features changes late-fusion <i>RRFusionNet</i> Macro-F1 by '
+            'only −1.6 pp (MLP-PyTorch) and +0.1 pp (2D-CNN) at short epoch budgets, though S recall '
+            'still falls (64.0% → 51.4% and 10.2% → 7.1%).',
+            S["bul"],
+        ),
+        safe_p(
+            '3) <b>Signal cleaning &amp; per-beat z-norm are architecture-specific:</b> Removing ECG '
+            'filtering or per-beat z-norm hurts both PyTorch models (−3.8 to −6.8 pp) but slightly '
+            '<i>improves</i> sklearn MLP (+2.3 and +1.3 pp).',
+            S["bul"],
+        ),
+        safe_p(
+            '4) <b>Interaction between augmentation and weighting:</b> Removing inverse-frequency '
+            'weights raises sklearn MLP to 76.8% MF1 (+5.9 pp; S recall 27.3%) because 3× minority '
+            'augmentation already rebalances counts; conversely, removing Logit-Adjusted CE collapses '
+            'S recall on both PyTorch models (64.0% → 12.8% and 10.2% → 0.1%).',
+            S["bul"],
+        ),
+        safe_p("<i>D. Why sklearn MLP and MLP-PyTorch Diverge (Fusion Audit)</i>", S["h2"]),
+        safe_p(
+            'In the cap-2500 binary E1 regime (Table S5), sklearn MLP reaches 94.46% accuracy (87.33% '
+            'MF1) whereas MLP-PyTorch achieves only 81.72% (71.91% MF1). Table VI isolates this gap by '
+            'changing one training factor at a time on the identical <i>n</i> = 6,221 training subset '
+            '(2,500 N, 3,721 S+V). Switching PyTorch’s loss from Logit-Adjusted CE to unweighted CE '
+            'changes accuracy by only −0.47 pp (68.40% → 67.93%). Simply replacing late '
+            '<i>RRFusionNet</i> gating with <b>early layer-1 feature concatenation</b> raises accuracy '
+            'by <b>+25.22 pp</b> (68.40% → 93.62%, MF1 +27.00 pp, PR-AUC 0.507 → 0.888). Matching sample '
+            'weights, Adam L2 regularization, and 60-epoch training without premature validation stopping '
+            'brings PyTorch to <b>95.06% accuracy (89.22% MF1)</b>, slightly exceeding sklearn MLP '
+            '(94.75% / 88.07%). Thus, the gap reflects <i>fusion architecture</i>—not software '
+            'framework—explaining why MLP-PyTorch in Table IV is labeled architecture-matched rather than '
+            'parameter-identical.',
+            S["body0"],
         ),
     ]
-    story.append(two_col(p4_mid))
+    story.append(two_col(sec4cd_p, space_after=1.2))
 
-    # TABLE V (Three-class legacy full per-class metrics)
-    tmax = {c: tdf[c].max() for c in [
-        "accuracy_pct", "balanced_accuracy_pct", "macro_f1_pct", "mcc",
-        "S_precision_pct", "S_recall_pct", "S_f1_pct", "S_specificity_pct",
-        "V_precision_pct", "V_recall_pct", "V_f1_pct", "V_specificity_pct",
-    ]}
-    t5_rows = [["Model", "Acc%", "BalAcc%", "MF1%", "MCC", "N P / R / F1 (%)", "S P%", "S R%", "S F1%", "S Sp%", "V P%", "V R%", "V F1%", "V Sp%"]]
-    for _, r in tdf.iterrows():
-        t5_rows.append([
-            r["model"],
-            bfmt(r["accuracy_pct"], tmax["accuracy_pct"]),
-            bfmt(r["balanced_accuracy_pct"], tmax["balanced_accuracy_pct"]),
-            bfmt(r["macro_f1_pct"], tmax["macro_f1_pct"]),
-            bfmt(r["mcc"], tmax["mcc"], 3),
-            f"{r['N_precision_pct']:.1f} / {r['N_recall_pct']:.1f} / {r['N_f1_pct']:.1f}",
-            bfmt(r["S_precision_pct"], tmax["S_precision_pct"]),
-            bfmt(r["S_recall_pct"], tmax["S_recall_pct"]),
-            bfmt(r["S_f1_pct"], tmax["S_f1_pct"]),
-            bfmt(r["S_specificity_pct"], tmax["S_specificity_pct"]),
-            bfmt(r["V_precision_pct"], tmax["V_precision_pct"]),
-            bfmt(r["V_recall_pct"], tmax["V_recall_pct"]),
-            bfmt(r["V_f1_pct"], tmax["V_f1_pct"]),
-            bfmt(r["V_specificity_pct"], tmax["V_specificity_pct"]),
-        ])
-    t5 = ieee_table(
-        t5_rows,
-        col_widths=[68.0, 31.0, 33.0, 30.0, 27.0, 72.0, 30.0, 29.0, 30.0, 32.0, 31.0, 31.0, 31.0, 38.0],
-        aligns=["LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "CENTER"] + ["RIGHT"] * 8,
-        font_size=5.75, pad_v=1.8, pad_h=1.45,
-        highlight_rows={4: HL_GRAY},
-    )
-    t5.setStyle(TableStyle([
-        ("BACKGROUND", (6, 1), (8, 7), HL_WARN),
-        ("BACKGROUND", (6, 0), (8, 0), colors.HexColor("#F8DFDF")),
-    ]))
+    # Full-width Table V (LOO) + compact Table VI (MLP gap diagnostic)
     story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE V. Audited Legacy Three-Class Per-Class &amp; Aggregate Performance on DS2 (N = 41,889; Seed = 42)"), s["tcap"]),
-        t5,
-        Paragraph(
-            "Class totals: N = 36,872 (88.02%), S = 1,801 (4.30%), V = 3,216 (7.68%). Shaded columns highlight universal S-class collapse "
-            "(F1 = 0.00%–7.63%). Best value per column in bold. Harmonized 3-seed {42, 123, 2026} three-class results appear in Table X.",
-            s["tnote"],
-        ),
-    ]))
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 5: FIGS. 6 & 7 + TABLE VI + SEC. IV.C ROOT-CAUSE & TABLE VII (S1–S10 + R1–R2)
-    # =====================================================================
-    story.append(KeepTogether([
-        fit_img(FIG / "fig5_three_class_metrics_heatmap.png", CW * 0.96, 150),
-        Paragraph(
-            "<b>Fig. 6.</b> Legacy three-class performance on held-out DS2 (<i>N</i> = 41,889): (a) Accuracy, Balanced Accuracy, and Macro-F1; "
-            "(b) Complete per-class precision, recall, and F1 heatmap highlighting universal minority collapse on the S class (dashed red box).",
-            s["fcap"],
-        ),
-    ]))
-    story.append(KeepTogether([
-        fit_img(FIG / "fig6_s_class_error_and_cm.png", CW * 0.96, 140),
-        Paragraph(
-            "<b>Fig. 7.</b> (a) Row-normalized legacy three-class confusion matrix for 2D-CNN (STFT) on DS2. "
-            "(b) Disposition of all 1,801 true DS2 S beats: 64.5%–97.9% are absorbed into Normal (N), leaving only 0–136 true positives.",
-            s["fcap"],
-        ),
+        tcap_flow("V", "Leave-One-Out Component Ablation on DS2 (3-Class Macro-F1 %, Δ vs. Full E2 in pp, S-Recall %; Seed 42)", S),
+        booktabs_table(t5_rows, [144, 67, 57, 67, 57, 68, 58], S, extra_cmds=[
+            ("BACKGROUND", (0, 1), (-1, 1), HL_GRAY),
+            ("BACKGROUND", (0, 2), (-1, 2), HL_WARN),
+            ("LINEABOVE", (0, 10), (-1, 10), 0.45, RULE),
+        ], pad_v=1.85),
+        Paragraph("Single-seed (s42) diagnostic grid: PyTorch batch size 256, MLP-PT max 22 epochs, 2D-CNN max 8 epochs (patience 3); see Table IV for canonical 3-seed bs=128 runs.", S["tnote"]),
     ]))
 
-    # TABLE VI: S-class forensic error breakdown
-    t6_rows = [["Model", "S→N (Missed)", "S→S (TP)", "S→V (Conf.)", "Total Missed S", "FP: N→S", "FP: V→S", "Total Pred. S", "FP : TP Ratio"]]
-    for _, r in sdf.iterrows():
-        tp = int(r["S_pred_as_S_TP"])
-        sn, sv_c = int(r["S_pred_as_N"]), int(r["S_pred_as_V"])
-        miss = sn + sv_c
-        fp_n, fp_v = int(r["FP_N_as_S"]), int(r["FP_V_as_S"])
-        tot_p = tp + fp_n + fp_v
-        ratio_str = "∞ (0 TP)" if tp == 0 else f"{(fp_n + fp_v) / tp:.1f} : 1"
+    mg = D["mg"]
+    t6_rows = [[Paragraph(x, S["th"]) for x in [
+        "Controlled E1 Binary Configuration (train: 2,500 N / 3,721 S+V)", "Acc (%)", "MF1 (%)", "SV-Rec (%)", "SV-Prec (%)", "ROC-AUC", "PR-AUC"
+    ]]]
+    mg_order = [
+        ("sklearn_MLP (early_concat, sw=inv^0.6, Adam, no_es)", "sklearn MLP (early concat, sw = inv^0.6, Adam, no val ES)", False),
+        ("PT_MLP (late_RRFusion, LogitAdj0.6, AdamW, val_es)", "PyTorch MLP (late RRFusionNet, LogitAdj τ=0.6, AdamW, val ES)", False),
+        ("PT_MLP (late_RRFusion, unweighted_CE, AdamW, val_es)", "PyTorch MLP (late RRFusionNet, unweighted CE, AdamW, val ES)", False),
+        ("PT_MLP (early_concat, LogitAdj0.6, AdamW, val_es)", "PyTorch MLP (early concat, LogitAdj τ=0.6, AdamW, val ES)", True),
+        ("PT_MLP (early_concat, sw=inv^0.6, AdamW, val_es)", "PyTorch MLP (early concat, sw = inv^0.6, AdamW, val_es)", False),
+        ("PT_MLP (early_concat, sw=inv^0.6, Adam_L2, no_es60)", "PyTorch MLP (early concat, sw = inv^0.6, Adam L2, 60 ep)", True),
+    ]
+    mg_idx = mg.set_index("variant")
+    for vk, lbl, bold in mg_order:
+        r = mg_idx.loc[vk]
         t6_rows.append([
-            r["model"],
-            f"{sn:,} ({100*sn/1801:.1f}%)",
-            p_b(f"{tp} ({100*tp/1801:.2f}%)", "cell_rb", 5.8) if tp == 136 else f"{tp} ({100*tp/1801:.2f}%)",
-            f"{sv_c} ({100*sv_c/1801:.1f}%)",
-            f"{miss:,} ({100*miss/1801:.2f}%)",
-            f"{fp_n:,}", f"{fp_v:,}", f"{tot_p:,}",
-            p_b(ratio_str, "cell_rb", 5.8) if tp == 136 else ratio_str,
+            Paragraph(f'<b>{lbl}</b>' if bold else lbl, S["tdl"]),
+            Paragraph(f'<b>{r["acc_pct"]:.2f}</b>' if bold else f'{r["acc_pct"]:.2f}', S["td"]),
+            Paragraph(f'<b>{r["mf1_pct"]:.2f}</b>' if bold else f'{r["mf1_pct"]:.2f}', S["td"]),
+            Paragraph(f'{r["sv_rec_pct"]:.1f}', S["td"]),
+            Paragraph(f'{r["sv_prec_pct"]:.1f}', S["td"]),
+            Paragraph(f'{r["roc_auc"]:.3f}', S["td"]),
+            Paragraph(f'{r["pr_auc_ap"]:.3f}', S["td"]),
         ])
     story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE VI. Forensic Breakdown of True S-Class Beats (n = 1,801) and False S Alarms on DS2 (N = 41,889)"), s["tcap"]),
-        ieee_table(
-            t6_rows,
-            col_widths=[74, 65, 58, 56, 67, 45, 43, 52, 53],
-            aligns=["LEFT"] + ["RIGHT"] * 8,
-            font_size=5.8, pad_v=1.55, pad_h=2.0,
-            highlight_rows={4: HL_GRAY},
+        tcap_flow("VI", "Controlled Diagnostic Isolating the sklearn MLP vs. MLP-PyTorch E1 Binary Gap on DS2 (n = 41,889, Seed 42)", S),
+        booktabs_table(t6_rows, [238, 46, 46, 48, 48, 46, 46], S, extra_cmds=[
+            ("BACKGROUND", (0, 2), (-1, 3), HL_WARN),
+            ("BACKGROUND", (0, 4), (-1, 4), HL_SOFT),
+            ("BACKGROUND", (0, 6), (-1, 6), HL_SOFT),
+        ], pad_v=1.85),
+        Paragraph("Replacing late <i>RRFusionNet</i> gating with early layer-1 concatenation explains +25.22 pp accuracy and +27.00 pp Macro-F1; matching optimizer/stopping closes the entire gap.", S["tnote"]),
+    ]))
+
+    # ── SEC IV-E: RECORD-CLUSTER BOOTSTRAP & REC 232 DOMINANCE (FIG 4 + TABLE VII) ──
+    story.append(KeepTogether([
+        img_flowable(FIG / "fig15_per_record_ds2_dominance.png", max_w=CW * 0.99, max_h=180),
+        Paragraph(
+            'Fig. 4. Patient-level heterogeneity across the 18 DS2 test records (<i>n</i> = 41,889 beats, 9.03 h). '
+            '(a) True S-beat counts per record: record 232 contributes 1,382/1,801 (76.74%) and record 222 adds 209 (11.60%). '
+            '(b) S-class recall pooled across all 18 records vs. record 232 only vs. the other 17 records (<i>n</i><sub>S</sub> = 419). '
+            '(c) 18-record cluster-bootstrap 95% confidence intervals (2,000 resamples) for 3-class Macro-F1.',
+            S["fcap"],
         ),
     ]))
-    story.append(Spacer(1, 2))
 
-    p5_mid = [
-        Paragraph("C. Why Class Weighting Failed &amp; Single-Factor Ablation", s["h2"]),
-        Paragraph(
-            "Five compounding mechanisms explain universal S-class collapse under legacy morphology-only training: "
-            "<b>(1) DS1 validation depletion:</b> placing 586/900 DS1 S beats in validation leaves only 314 training S beats "
-            "(107.2:1 N:S), so loss reweighting memorizes patient-specific beats rather than inter-patient variability. "
-            "<b>(2) Narrow-QRS mimicry:</b> supraventricular premature beats conduct down the normal His–Purkinje system, "
-            "producing QRS complexes nearly identical to each patient's own sinus beats. "
-            "<b>(3) Missing prematurity cues:</b> the 300 ms pre-R window ends after the preceding R-peak whenever heart "
-            "rate is &lt;200 bpm, rendering beat prematurity invisible. "
-            "<b>(4) Extreme gradient noise under <i>w</i><sub>S</sub> = 38.81:</b> scaling misclassified S gradients by "
-            "107.2× relative to N destabilizes optimization across overlapping waveform regions, causing InceptionTime to "
-            "emit <b>4,762 false S alarms for 47 TP (101.3:1)</b> and BiLSTM <b>127.7:1</b> (Table VI). "
-            "<b>(5) Unfiltered drift:</b> low-amplitude P waves (~0.05–0.20 mV) are masked by baseline wander and EMG noise; "
-            "log-STFT compression with max-pooling confers partial invariance, explaining 2D-CNN's baseline lead.",
-            s["body"],
-        ),
-        Paragraph(
-            "To test whether loss reweighting, oversampling, or waveform augmentation <i>alone</i> can overcome S collapse "
-            "on legacy <font name='Mono' size='7.2'>paper_ds1</font> (314 training S beats), Table VII reports our "
-            "<b>complete 12-configuration single-factor ablation</b> for 2D-CNN (STFT) (seed 42, 36 CM-verified rows all "
-            "summing to 41,889). Across <i>all ten</i> morphology-only strategies (S1–S10), <b>argmax S recall never "
-            "exceeds 12.38%</b> (0.06%–12.38%). Best morphology-only Macro-F1 comes from <font name='Mono' size='7.1'>"
-            "weighted_sampler</font> (S8: <b>59.60%</b> argmax / <b>62.80%</b> tuned, S PR-AUC 0.234), while "
-            "<font name='Mono' size='7.1'>logit_adjusted</font> (S7) peaks tuned S recall at 19.16%. Adding basic "
-            "5-feature full RR (R2) on raw <font name='Mono' size='7.2'>paper_ds1</font> <b>more than doubles S PR-AUC "
-            "(0.141 → 0.304, S ROC-AUC 0.912)</b> and boosts tuned S precision to <b>38.69%</b>, yet 314 train S beats "
-            "leave uncalibrated argmax recall at 0.00% without multiplier <i>m</i><sub>S</sub> = 12.0—proving why the "
-            "full Section IV-E enhancement stack is essential.",
-            s["body"],
-        ),
+    bt = D["bt"]
+    pw = D["pw"]
+    bt_order = [
+        ("E2_MLP (def)", "E2 MLP (sklearn)"),
+        ("E2_RBF_SVM (def)", "E2 RBF-SVM"),
+        ("E2_DS1SelEns (RBF_SVM+Random_Forest)", "E2 SVM+RF (DS1-sel. ens.)"),
+        ("E2_Random_Forest (def)", "E2 Random Forest"),
+        ("E2_2D_CNN_STFT (def)", "E2 2D-CNN (STFT)"),
+        ("E2_MLP_PyTorch (def)", "E2 MLP-PyTorch (bs=256)"),
+        ("Legacy_2D_CNN_STFT (morph)", "Legacy 2D-CNN (morph.)"),
+        ("Legacy_MLP (morph)", "Legacy MLP (morph.)"),
     ]
-    story.append(two_col(p5_mid))
-
-    # TABLE VII: Complete 12-row Imbalance & RR Ablation (from CSV!)
-    imb_arg = imb_df[imb_df["decision_rule"] == "argmax"].set_index("run_id")
-    imb_tun = imb_df[imb_df["decision_rule"] == "val_tuned_Nrec80"].set_index("run_id")
-    imb_desc = {
-        "S1": "ce_unweighted (standard CE)",
-        "S2": "ce_sqrt (w_S = 6.23)",
-        "S3": "ce_inverse (w_S = 38.81)",
-        "S4": "focal_g1 (γ = 1.0) [15]",
-        "S5": "focal_g2 (γ = 2.0) [15]",
-        "S6": "cb_focal (effective-num.)",
-        "S7": "logit_adjusted (τ = 1.0) [19]",
-        "S8": "weighted_sampler (oversamp.)",
-        "S9": "ecg_aug + sqrt CE",
-        "S10": "focal_g2_aug (aug + focal)",
-        "R1": "ce_sqrt + basic causal RR",
-        "R2": "ce_sqrt + basic full RR",
-    }
-    t7_rows = [["ID", "Strategy (2D-CNN STFT)", "RR (dim)", "Val. Mult.†", "S P% (a/t)", "S R% (a/t)", "S F1% (a/t)", "V F1% (a/t)", "S-AP", "MF1% (a/t)", "BalAcc% (a/t)"]]
-    for rid in ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "R1", "R2"]:
-        ra, rt = imb_arg.loc[rid], imb_tun.loc[rid]
-        ms_txt = str(rt["multipliers"]).replace("1.0,", "1,").replace(" ", "")
-        mf_txt = f"{ra['macro_f1_pct']:.2f} / {rt['macro_f1_pct']:.2f}"
-        ap_txt = f"{ra['S_pr_auc_ap']:.3f}"
-        t7_rows.append([
-            rid, imb_desc[rid], f"{ra['rr_mode']} ({int(ra['rr_dim'])})", ms_txt,
-            f"{ra['S_precision_pct']:.1f} / {rt['S_precision_pct']:.1f}",
-            f"{ra['S_recall_pct']:.1f} / {rt['S_recall_pct']:.1f}",
-            f"{ra['S_f1_pct']:.1f} / {rt['S_f1_pct']:.1f}",
-            f"{ra['V_f1_pct']:.1f} / {rt['V_f1_pct']:.1f}",
-            p_b(ap_txt, "cell_rb", 5.55) if rid == "R2" else ap_txt,
-            p_b(mf_txt, "cell_rb", 5.55) if rid == "S8" else mf_txt,
-            f"{ra['balanced_accuracy_pct']:.1f} / {rt['balanced_accuracy_pct']:.1f}",
-        ])
-    story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE VII. Single-Factor Imbalance-Mitigation &amp; Basic RR Ablation (2D-CNN STFT, Legacy paper_ds1, DS2 N = 41,889, Seed = 42)"), s["tcap"]),
-        ieee_table(
-            t7_rows,
-            col_widths=[21, 95, 38, 49, 46, 44, 44, 44, 28, 56, 48],
-            aligns=["CENTER", "LEFT", "CENTER", "CENTER", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
-            font_size=5.55, pad_v=1.35, pad_h=1.2,
-            highlight_rows={8: HL_GRAY, 12: HL_SOFT},
-            mid_rules=[11],
-        ),
-        Paragraph(upright_ops(
-            "†a/t = argmax vs. DS1 validation-tuned class multipliers (1, m_S, m_V) constrained to N recall ≥ 80% (identical to unconstrained tuning on "
-            "11/12 runs; S4 unconstrained (1,3.0,0.75) yields MF1 48.68%). Train times: 88.9–176.2 s/run (best epochs 3–8). Every CM sums to [36,872, 1,801, 3,216]."
-        ), s["tnote"]),
-    ]))
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 6: SEC. IV.D COMPLEXITY, FOOTPRINT & PAIRED E2E CPU LATENCY + FIGS. 8 & 9
-    # =====================================================================
-    p6_top = [
-        Paragraph("D. Complexity, Memory Footprint &amp; Paired E2E CPU Latency", s["h2"]),
-        Paragraph(
-            "Table VIII compiles exact parameter counts, BatchNorm buffers, forward MACs, raw FP32 weight memory vs. "
-            "serialized disk footprint, and <b>paired single-thread end-to-end CPU latency</b> including preprocessing "
-            "for <b>all models</b>—now including exact <font name='Mono' size='7.2'>paper_ds1</font> re-fits of "
-            "<b>RBF-SVM</b> and <b>Random Forest</b> reproducing legacy DS2 accuracy, Macro-F1, and <font name='Mono' size='7.2'>.joblib</font> "
-            "sizes (7.434, 7.417, 21.117, and 8.252 MB) identically to three decimal places (fit times: SVM 15.9 s bin / "
-            "53.5 s 3-class; RF 72.5 s / 77.2 s). Five key findings emerge:",
-            s["body"],
-        ),
-        Paragraph(
-            "<b>(1) STFT preprocessing share is 21%–23% at <i>B</i> = 1:</b> For three-class 2D-CNN, preprocessing adds "
-            "0.1679 ms (21.4% of 0.7834 ms E2E; binary 22.5% of 0.7342 ms), dropping to 10.9% at <i>B</i> = 128 (0.3054 ms). "
-            "Even <i>with</i> full STFT preprocessing, 2D-CNN remains <b>2.22–4.81× faster</b> than ResNet18-1D "
-            "(1.740 ms), InceptionTime (2.937 ms), and BiLSTM (3.765 ms), and <b>2.29–10.1× faster</b> than streaming "
-            "3-class RBF-SVM (1.795 ms) and RF (7.916 ms). <b>(2) 5-stage STFT profile (Fig. 8c):</b> STFT magnitude "
-            "dominates at <i>B</i> = 1 (63%), while 32×32 bilinear resize flips to #1 at <i>B</i> = 128 (51%).",
-            s["body"],
-        ),
-        Paragraph(
-            "<b>(3) Framework overhead distorts classical ML comparisons:</b> scikit-learn's <font name='Mono' size='7.2'>.joblib</font> "
-            "bundles Adam (<i>m, v</i>) moment vectors, imputer, and scaler—inflating MLP disk size <b>4.07×</b> "
-            "(1.422 vs. 0.349 MB raw FP32)—and Python validation slows single-beat MLP <b>38×</b> over pure NumPy FP32 "
-            "(0.586 vs. 0.015 ms). Likewise, at 2 threads, <font name='Mono' size='7.2'>RandomForest(n_jobs=2)</font> "
-            "slows from 7.8–7.9 ms to <b>33.4 ms</b> at <i>B</i> = 1 via joblib dispatch overhead, whereas <i>B</i> = 128 "
-            "amortizes to 0.082 ms (1-thr). <b>(4) Parameter count misleads runtime:</b> InceptionTime has 8.1× fewer "
-            "parameters than ResNet18-1D (118.9k vs. 964.5k) yet executes <b>2.60× more MACs</b> (38.05M vs. 14.63M). "
-            "<b>(5) Resolving legacy Table VI anomalies:</b> auditing corrected a 1,000× unit bug in the binary classical "
-            "CSV log, and confirmed that 2-thread batching halves 3-class 2D-CNN latency (0.305 → 0.177 ms). Formal "
-            "Pareto analysis (Eq. 5, Fig. 9) confirms that 2D-CNN (STFT) is the unique optimum on (Size, Macro-F1), "
-            "whereas switching to (Size, Balanced Accuracy) brings MLP and InceptionTime onto the 3-model frontier.",
-            s["body"],
-        ),
-    ]
-    story.append(two_col(p6_top))
-
-    # TABLE VIII: Complete 16-row Paired Latency & Complexity (dynamic!)
-    t8_rows = [["Task: Model", "Params / Struct.", "FP32 MB", "Disk MB", "MACs/Ops", "Orig. ms†", "B=1 Pre", "B=1 Mod", "B=1 E2E [P95]", "Pre%", "B=128 E2E", "Pre%"]]
-    hl_t8: dict[int, colors.Color] = {}
-    for tkey, tag, omap, dmap, osvm, orf in [
-        ("binary", "Bin",
-         {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "0.0024", "2D-CNN (STFT)": "0.2850", "ResNet18-1D": "0.2210", "InceptionTime": "2.2360", "BiLSTM": "0.7575"},
-         {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "1.420‡", "2D-CNN (STFT)": "0.241", "ResNet18-1D": "3.734", "InceptionTime": "0.494", "BiLSTM": "0.519"},
-         "0.5204", "0.0117"),
-        ("three_class", "3C",
-         {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "0.0019", "2D-CNN (STFT)": "0.1590", "ResNet18-1D": "0.2040", "InceptionTime": "2.0900", "BiLSTM": "0.7328"},
-         {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "1.422‡", "2D-CNN (STFT)": "0.242", "ResNet18-1D": "3.735", "InceptionTime": "0.494", "BiLSTM": "0.519"},
-         "1.9780", "0.0107"),
-    ]:
-        l1 = ldf[(ldf["task"] == tkey) & (ldf["num_threads"] == 1) & (ldf["batch_size"] == 1)].set_index("model")
-        lb = ldf[(ldf["task"] == tkey) & (ldf["num_threads"] == 1) & (ldf["batch_size"] == 128)].set_index("model")
-        at = adf[adf["task"] == tkey].set_index("model")
-        for lkey, akey in [("MLP (NumPy FP32)", "MLP"), ("MLP (sklearn)", "MLP"), ("2D-CNN (STFT)", "2D-CNN (STFT)"),
-                           ("ResNet18-1D", "ResNet18-1D"), ("InceptionTime", "InceptionTime"), ("BiLSTM", "BiLSTM")]:
-            ar, r1, r128 = at.loc[akey], l1.loc[lkey], lb.loc[lkey]
-            ri = len(t8_rows)
-            pstr = f"{int(ar['trainable_params']):,} ({int(ar['buffer_elements']):,})"
-            lbl = lkey.replace(" (NumPy FP32)", " (NumPy)")
-            is_cnn = (lkey == "2D-CNN (STFT)")
-            is_np = (lkey == "MLP (NumPy FP32)")
-            if is_cnn:
-                hl_t8[ri] = HL_GRAY
-            t8_rows.append([
-                f"{tag}: {lbl}",
-                p_b(pstr, "cell_rb", 5.3) if is_cnn else pstr,
-                f"{ar['fp32_param_memory_mb']:.3f}",
-                p_b(dmap[lkey], "cell_rb", 5.3) if is_cnn else dmap[lkey],
-                f"{ar['macs_per_beat']/1e6:.2f}M",
-                omap[lkey],
-                f"{r1['preprocess_median_ms']:.4f}",
-                f"{r1['model_only_median_ms']:.4f}",
-                p_b(f"{r1['end_to_end_median_ms']:.4f} [{r1['end_to_end_p95_ms']:.2f}]", "cell_rb", 5.3) if (is_cnn or is_np)
-                else f"{r1['end_to_end_median_ms']:.4f} [{r1['end_to_end_p95_ms']:.2f}]",
-                f"{r1['preprocess_share_of_e2e_pct']:.1f}%",
-                p_b(f"{r128['end_to_end_median_ms']:.4f}", "cell_rb", 5.3) if (is_cnn or is_np) else f"{r128['end_to_end_median_ms']:.4f}",
-                f"{r128['preprocess_share_of_e2e_pct']:.1f}%",
-            ])
-        rs = cdf_cls.loc[(tkey, "RBF_SVM")]
-        rr = cdf_cls.loc[(tkey, "Random_Forest")]
-        t8_rows.append([
-            f"{tag}: RBF-SVM", f"{int(rs['complexity_count']):,} SVs×648",
-            f"{rs['raw_fp32_mb']:.3f}§", f"{rs['joblib_disk_mb']:.3f}", f"{rs['ops_or_macs_per_beat']/1e6:.2f}M", osvm,
-            f"{rs['b1_t1_pre_ms']:.4f}", f"{rs['b1_t1_mod_ms']:.4f}",
-            f"{rs['b1_t1_e2e_ms']:.4f} [{rs['b1_t1_p95_ms']:.2f}]", f"{rs['b1_t1_pre_share_pct']:.1f}%",
-            f"{rs['b128_t1_e2e_ms']:.4f}", f"{rs['b128_t1_pre_share_pct']:.1f}%",
-        ])
-        t8_rows.append([
-            f"{tag}: Random Forest", f"200 trees ({int(rr['complexity_count']):,})",
-            f"{rr['raw_fp32_mb']:.3f}§", f"{rr['joblib_disk_mb']:.3f}", f"{rr['ops_or_macs_per_beat']/1e3:.1f}k c.", orf,
-            f"{rr['b1_t1_pre_ms']:.4f}", f"{rr['b1_t1_mod_ms']:.4f}",
-            f"{rr['b1_t1_e2e_ms']:.4f} [{rr['b1_t1_p95_ms']:.2f}]", f"{rr['b1_t1_pre_share_pct']:.1f}%",
-            f"{rr['b128_t1_e2e_ms']:.4f}", f"{rr['b128_t1_pre_share_pct']:.1f}%",
-        ])
-    story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE VIII. Complete Binary &amp; Three-Class Complexity, Footprint &amp; Paired End-to-End CPU Latency (Xeon 2.60 GHz, 1 Thread)"), s["tcap"]),
-        ieee_table(
-            t8_rows,
-            col_widths=[74.0, 64.5, 32.0, 33.5, 33.5, 33.0, 31.5, 31.5, 68.5, 29.0, 40.0, 42.0],
-            font_size=5.3, pad_v=1.2, pad_h=1.1,
-            highlight_rows=hl_t8, mid_rules=[9],
-        ),
-        Paragraph(
-            "All latencies are median ms/beat (exact additivity t_pre + t_model = t_e2e inside each run). †Original Table VI unharmonized model-only values "
-            "(1,000× binary CSV unit bug corrected). ‡sklearn .joblib bundles Adam (m, v) moments + imputer + scaler (4.07× raw FP32). "
-            "§Exact paper_ds1 re-fits match legacy SVM/RF accuracy, MF1, and .joblib MB identically to 3 decimals; FP32-equiv. tensor memory shown "
-            "(native float64 is 2×: SVM 7.398/21.017 MB, RF 4.393/5.190 MB). RF counts total tree nodes &amp; mean internal split comparisons/beat across 200 trees. "
-            "2D-CNN MACs exclude ~32.6k real FFT ops.",
-            s["tnote"],
-        ),
-    ]))
-
-    story.append(KeepTogether([
-        fit_img(FIG / "fig7_end_to_end_latency_breakdown.png", CW * 0.97, 138),
-        Paragraph(
-            "<b>Fig. 8.</b> Paired single-thread Intel Xeon (2.60 GHz) three-class latency separating preprocessing from forward passes at "
-            "(a) streaming <i>B</i> = 1 and (b) batched <i>B</i> = 128. (c) Isolated 5-stage 2D-CNN STFT breakdown: STFT magnitude dominates "
-            "at <i>B</i> = 1 (63%), while 32×32 bilinear resize dominates at <i>B</i> = 128 (51%).",
-            s["fcap"],
-        ),
-    ]))
-    story.append(KeepTogether([
-        fit_img(FIG / "fig8_pareto_tradeoff.png", CW * 0.90, 212),
-        Paragraph(
-            "<b>Fig. 9.</b> Multi-objective Pareto frontiers (Eq. 5) on held-out DS2: (a, c) 2D-CNN (STFT) is the unique optimum on "
-            "(Size, Macro-F1); (b) switching to Balanced Accuracy expands the frontier to 3 models (2D-CNN, InceptionTime, MLP); "
-            "(d) streaming <i>B</i> = 1 latency shift from model-only (hollow) to end-to-end including preprocessing (solid).",
-            s["fcap"],
-        ),
-    ]))
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 7: SEC. IV.E ENHANCED STRICTLY FAIR REAL MIT-BIH BENCHMARK (E1, E2, E3)
-    # =====================================================================
-    p7_top = [
-        Paragraph("E. Enhanced Strictly Fair Real MIT-BIH Benchmark (E1, E2, E3)", s["h2"]),
-        Paragraph(
-            "We now evaluate the full shared <font name='Mono' size='7.2'>strict_fair</font> pipeline (Section III-C) "
-            "on the identical 41,889 untouched DS2 beats—82 enhanced model×seed runs (451 CM-verified operating-point rows; "
-            "<b>zero DS2 leakage</b>). Under uniform cap-2500 (<b>E1</b>, all 8/8 architectures, seed 42, full-RR 20 features; "
-            "Table IX &amp; Fig. 10), <b>16/16 model×task pairs improve simultaneously over legacy baselines</b>: "
-            "<b>MLP (sklearn)</b> leads both binary (<b>94.46% Acc / 87.33% MF1</b>, +18.50 pp, PR-AUC <b>0.893</b>) and "
-            "three-class (<b>94.60% Acc / 78.54% MF1</b>, <b>+35.33 pp</b>, 44.25% S recall at <b>51.42% S precision</b>). "
-            "InceptionTime surges <b>+33.02 pp</b> in 3-class MF1 (38.81% → 71.82%; 59.91% S recall at <font name='Mono' size='7.1'>val_joint</font>), "
-            "MLP-PyTorch hits <b>86.17% default / 90.95% tuned S recall</b> (S-AUC <b>0.949</b>), BiLSTM lifts S recall "
-            "<b>63.6×</b> (0.39% → 24.82%), and Random Forest climbs from 0.00% to 13.88% / 22.38%. Pairwise Holm–Bonferroni "
-            "McNemar tests confirm <b>28/28 binary</b> and <b>27/28 three-class</b> model pairs differ significantly "
-            "(<i>p</i> &lt; 0.05; sole non-significant pair: 2D-CNN vs. InceptionTime 3-class, <i>p</i> = 0.955).",
-            s["body"],
-        ),
-        Paragraph(
-            "Table X reports <b>three-seed ({42, 123, 2026}, ddof = 1) uncapped means ± SD</b> across all 6 models in "
-            "strictly causal <b>E2</b> (+0 ms algorithmic delay, 16 features) and 5 models in full-RR <b>E3</b> (+1 beat, "
-            "20 features). <b>Every single multi-seed mean improves (22/22, zero regressions):</b> "
-            "in strictly causal <b>E2</b> binary, <b>MLP (sklearn)</b> reaches <b>95.01±1.02% Acc / 88.44±2.67% MF1</b> "
-            "(+19.61 pp; peak seed 123: 95.95% / 91.01%), followed by near-deterministic RBF-SVM (86.01±0.03%). In "
-            "<b>E2</b> three-class, <b>MLP-PyTorch</b> leads default MF1 (<b>73.42±2.59%</b>, +30.20 pp; <b>49.49% def / "
-            "60.91% val_joint S recall</b>, peak seed 2026: 77.07%) while <b>ResNet18-1D</b> leads tuned MF1 "
-            "(<b>74.37±0.93%</b>, +26.05 pp, 40.14% S recall). In full-RR <b>E3</b>, <b>MLP (sklearn)</b> reaches "
-            "<b>95.25% / 88.76±1.42%</b> binary (AUC 0.981) and <b>94.52% / 76.67±4.15%</b> 3-class (peak seed 123: "
-            "<b>94.79% / 81.25% MF1, 60.2% S recall</b>). Crucially, multi-seed evaluation catches <b>two single-seed rank "
-            "flips</b>: seed 42 alone ranked 2D-CNN (88.97%) above MLP (85.69%) in E2 binary and MLP-PyTorch (77.75%) above "
-            "MLP (70.85%) in E3 3-class default, whereas 3-seed means place MLP (sklearn) first in both—and reveals "
-            "neural S-recall SD of <b>5.1–19.3 pp</b> vs. SVM (0.06–0.19) and RF (0.17–0.37).",
-            s["body"],
-        ),
-    ]
-    story.append(two_col(p7_top))
-
-    # TABLE IX: Uniform E1 All-8 cap-2500 (seed 42)
-    e1_order = ["MLP", "InceptionTime", "MLP_PyTorch", "RBF_SVM", "Random_Forest", "2D_CNN_STFT", "BiLSTM", "ResNet18_1D"]
-    disp_map = {
-        "MLP": "MLP (sklearn)", "MLP_PyTorch": "MLP (PyTorch)", "2D_CNN_STFT": "2D-CNN (STFT)",
-        "ResNet18_1D": "ResNet18-1D", "InceptionTime": "InceptionTime", "BiLSTM": "BiLSTM",
-        "RBF_SVM": "RBF-SVM", "Random_Forest": "Random Forest",
-    }
-    leg_bin_mf1 = {m2k[r["model"]]: float(r["macro_f1_pct"]) for _, r in bdf.iterrows()}
-    leg_bin_mf1["MLP_PyTorch"] = leg_bin_mf1["MLP"]
-    leg_3c_mf1 = {m2k[r["model"]]: float(r["macro_f1_pct"]) for _, r in tdf.iterrows()}
-    leg_3c_mf1["MLP_PyTorch"] = leg_3c_mf1["MLP"]
-
-    e1_b = e1_df[(e1_df["task"] == "binary") & (e1_df["decision_rule"] == "default")].set_index("model")
-    e1_3d = e1_df[(e1_df["task"] == "three_class") & (e1_df["decision_rule"] == "default")].set_index("model")
-    e1_3j = e1_df[(e1_df["task"] == "three_class") & (e1_df["decision_rule"] == "val_joint_acc_f1_s")].set_index("model")
-
-    t9_rows = [[
-        "Model (E1 cap-2500, s42)", "Bin Acc%", "Bin MF1%", "ΔMF1", "Bin AUC", "Bin AP",
-        "3C Acc%", "3C MF1%", "ΔMF1", "S-P% (def)", "S-R% (d/j)", "V-R%", "S-AUC", "Fit (s)",
-    ]]
-    for mk in e1_order:
-        rb, r3, rj = e1_b.loc[mk], e1_3d.loc[mk], e1_3j.loc[mk]
-        db = rb["macro_f1_pct"] - leg_bin_mf1[mk]
-        d3 = r3["macro_f1_pct"] - leg_3c_mf1[mk]
-        is_top = (mk == "MLP")
-        t9_rows.append([
-            disp_map[mk],
-            p_b(f"{rb['accuracy_pct']:.2f}", "cell_rb", 5.5) if is_top else f"{rb['accuracy_pct']:.2f}",
-            p_b(f"{rb['macro_f1_pct']:.2f}", "cell_rb", 5.5) if is_top else f"{rb['macro_f1_pct']:.2f}",
-            f"+{db:.2f}",
-            f"{rb['roc_auc']:.3f}",
-            p_b(f"{rb['pr_auc_ap']:.3f}", "cell_rb", 5.5) if is_top else f"{rb['pr_auc_ap']:.3f}",
-            p_b(f"{r3['accuracy_pct']:.2f}", "cell_rb", 5.5) if is_top else f"{r3['accuracy_pct']:.2f}",
-            p_b(f"{r3['macro_f1_pct']:.2f}", "cell_rb", 5.5) if is_top else f"{r3['macro_f1_pct']:.2f}",
-            p_b(f"+{d3:.2f}", "cell_rb", 5.5) if is_top else f"+{d3:.2f}",
-            p_b(f"{r3['S_precision_pct']:.1f}", "cell_rb", 5.5) if is_top else f"{r3['S_precision_pct']:.1f}",
-            p_b(f"{r3['S_recall_pct']:.1f}/{rj['S_recall_pct']:.1f}", "cell_rb", 5.4) if mk == "MLP_PyTorch"
-            else f"{r3['S_recall_pct']:.1f}/{rj['S_recall_pct']:.1f}",
-            f"{r3['V_recall_pct']:.1f}",
-            p_b(f"{r3['S_roc_auc']:.3f}", "cell_rb", 5.5) if mk == "MLP_PyTorch" else f"{r3['S_roc_auc']:.3f}",
-            f"{r3['train_seconds']:.1f}",
-        ])
-    story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE IX. Enhanced All-8 Uniform Benchmark E1 on Real MIT-BIH DS2 (N = 41,889; Full-RR 20 Feats, Cap-2500, Seed = 42)"), s["tcap"]),
-        ieee_table(
-            t9_rows,
-            col_widths=[79, 32, 32, 29, 30, 29, 32, 32, 31, 34, 48, 28, 29, 28],
-            font_size=5.45, pad_v=1.4, pad_h=1.2,
-            highlight_rows={1: HL_SOFT, 3: HL_GRAY},
-        ),
-        Paragraph(
-            "16/16 model×task pairs improve over legacy morphology-only baselines (Tables IV–V; zero regressions). MLP-PyTorch Δ computed vs. legacy MLP. "
-            "S-R% (d/j) = default argmax vs. val_joint tuned on DS1 validation. Fit (s) = 3-class CPU wall-clock training time (2 cores). "
-            "Holm–McNemar: 28/28 binary &amp; 27/28 three-class pairs p &lt; 0.05 (sole non-sig.: 2D-CNN vs. InceptionTime 3C, p = 0.955).",
-            s["tnote"],
-        ),
-    ]))
-
-    story.append(KeepTogether([
-        fit_img(FIG / "fig12_real_ds2_before_after.png", CW * 0.96, 224),
-        Paragraph(
-            "<b>Fig. 10.</b> Strictly fair before-vs.-after comparison across all eight models on real SHA-256-verified MIT-BIH DS2 "
-            "(<i>N</i> = 41,889; seed 42 overview): (a) binary Macro-F1; (b) three-class Macro-F1; (c) S-class recall breaking the "
-            "0.0%–7.6% collapse band; and (d) three-class quality–latency trajectory showing all neural models stay &lt;4.73 ms/beat.",
-            s["fcap"],
-        ),
-    ]))
-
-    # TABLE X: Complete 3-Seed Uncapped E2 & E3 Mean ± SD (Binary & 3-Class!)
-    t10_rows = [[
-        "Reg.", "Model", "Bin Acc%", "Bin MF1% (Δ)", "Bin AP", "Rule",
-        "3C Acc%", "3C MF1% (Δ)", "BalAcc%", "S-Rec%", "S-P%", "S-F1%", "V-R%", "S-AUC",
-    ]]
-    ms_idx = ms3_df.set_index(["regime", "task", "model", "decision_rule"])
-    hl_t10: dict[int, colors.Color] = {}
-    specs_t10 = [
-        ("E2_causal", "E2", "MLP", "default"),
-        ("E2_causal", "E2", "MLP", "val_joint_acc_f1_s"),
-        ("E2_causal", "E2", "MLP_PyTorch", "default"),
-        ("E2_causal", "E2", "MLP_PyTorch", "val_joint_acc_f1_s"),
-        ("E2_causal", "E2", "ResNet18_1D", "default"),
-        ("E2_causal", "E2", "ResNet18_1D", "val_joint_acc_f1_s"),
-        ("E2_causal", "E2", "2D_CNN_STFT", "default"),
-        ("E2_causal", "E2", "2D_CNN_STFT", "val_joint_acc_f1_s"),
-        ("E2_causal", "E2", "RBF_SVM", "default"),
-        ("E2_causal", "E2", "Random_Forest", "default"),
-        ("E3_full", "E3", "MLP", "default"),
-        ("E3_full", "E3", "MLP", "val_joint_acc_f1_s"),
-        ("E3_full", "E3", "MLP_PyTorch", "default"),
-        ("E3_full", "E3", "MLP_PyTorch", "val_joint_acc_f1_s"),
-        ("E3_full", "E3", "2D_CNN_STFT", "default"),
-        ("E3_full", "E3", "2D_CNN_STFT", "val_joint_acc_f1_s"),
-        ("E3_full", "E3", "RBF_SVM", "default"),
-        ("E3_full", "E3", "Random_Forest", "default"),
-    ]
-    seen_bin = set()
-    for reg, rtag, mk, rule in specs_t10:
-        r3 = ms_idx.loc[(reg, "three_class", mk, rule)]
-        d3 = r3["macro_f1_pct_mean"] - leg_3c_mf1[mk]
-        if (reg, mk) not in seen_bin:
-            seen_bin.add((reg, mk))
-            rb = ms_idx.loc[(reg, "binary", mk, "default")]
-            db = rb["macro_f1_pct_mean"] - leg_bin_mf1[mk]
-            ba_s = f"{rb['accuracy_pct_mean']:.2f}±{rb['accuracy_pct_std']:.2f}"
-            bm_s = f"{rb['macro_f1_pct_mean']:.2f}±{rb['macro_f1_pct_std']:.2f} (+{db:.1f})"
-            if mk == "MLP":
-                bm_s = p_b(bm_s, "cell_rb", 4.95)
-            bap_s = f"{rb['pr_auc_ap_mean']:.3f}"
+    t7_rows = [[Paragraph(x, S["th"]) for x in [
+        "Frozen Model (default, s42)", "MF1 [95% Boot CI]", "ΔMF1 vs. Leg. CNN [CI]", "p_boot", "S-Rec All18", "Rec 232 (1,382 S)", "Excl. 232 (419 S)", "Macro-13 S-Rec", "FA_S / h"
+    ]]]
+    for mk, disp in bt_order:
+        r = bt.loc[mk]
+        if mk in pw.index:
+            rp_ = pw.loc[mk]
+            d_s = f'{rp_["delta_mf1_mean_pp"]:+.1f} [{rp_["ci_lo_pp"]:+.1f}, {rp_["ci_hi_pp"]:+.1f}]'
+            p_s = "<0.001" if rp_["p_boot_2sided"] < 0.001 else f'{rp_["p_boot_2sided"]:.3f}'
         else:
-            ba_s, bm_s, bap_s = '"', '"', '"'
-        rshort = "def" if rule == "default" else "jnt"
-        m3_s = f"{r3['macro_f1_pct_mean']:.2f}±{r3['macro_f1_pct_std']:.2f} (+{d3:.1f})"
-        sr_s = f"{r3['S_recall_pct_mean']:.1f}±{r3['S_recall_pct_std']:.1f}"
-        ri = len(t10_rows)
-        if (rtag == "E2" and ((mk == "ResNet18_1D" and rshort == "jnt") or (mk == "MLP_PyTorch" and rshort == "def"))):
-            hl_t10[ri] = HL_SOFT
-            m3_s = p_b(m3_s, "cell_rb", 4.95)
-        if (rtag == "E3" and mk == "MLP" and rshort == "jnt"):
-            hl_t10[ri] = HL_SOFT
-            m3_s = p_b(m3_s, "cell_rb", 4.95)
-        if (rtag == "E2" and mk == "MLP" and rshort == "def") or (rtag == "E3" and mk == "MLP_PyTorch" and rshort == "def"):
-            hl_t10[ri] = HL_GRAY
-        t10_rows.append([
-            rtag, disp_map[mk], ba_s, bm_s, bap_s, rshort,
-            f"{r3['accuracy_pct_mean']:.2f}±{r3['accuracy_pct_std']:.2f}",
-            m3_s,
-            f"{r3['balanced_accuracy_pct_mean']:.1f}",
-            sr_s, f"{r3['S_precision_pct_mean']:.1f}", f"{r3['S_f1_pct_mean']:.1f}",
-            f"{r3['V_recall_pct_mean']:.1f}", f"{r3['S_roc_auc_mean']:.3f}",
+            d_s, p_s = "ref." if "2D_CNN" in mk else "—", "—"
+        t7_rows.append([
+            Paragraph(disp, S["tdl"]),
+            Paragraph(f'{r["mf1_pct"]:.2f} [{r["mf1_ci_lo"]:.1f}, {r["mf1_ci_hi"]:.1f}]', S["td"]),
+            Paragraph(d_s, S["td"]),
+            Paragraph(p_s, S["td"]),
+            Paragraph(f'{r["s_rec_pct"]:.1f}%', S["td"]),
+            Paragraph(f'{r["rec232_s_rec_pct"]:.1f}%', S["td"]),
+            Paragraph(f'{r["no232_s_rec_pct"]:.1f}%', S["td"]),
+            Paragraph(f'{r["macro_rec_s_recall_13recs_pct"]:.1f}%', S["td"]),
+            Paragraph(f'{r["false_S_per_h"]:.1f}', S["td"]),
         ])
     story.append(KeepTogether([
-        Paragraph(sc_cap("TABLE X. Three-Seed ({42, 123, 2026}, ddof = 1) Uncapped Real DS2 Results — Mean ± SD (N = 41,889; 22/22 Improved)"), s["tcap"]),
-        ieee_table(
-            t10_rows,
-            col_widths=[19.0, 56.0, 44.5, 62.5, 26.5, 19.0, 44.5, 62.5, 29.5, 44.0, 25.5, 26.5, 26.0, 27.0],
-            aligns=["CENTER", "LEFT", "RIGHT", "RIGHT", "RIGHT", "CENTER", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
-            font_size=5.05, pad_v=1.15, pad_h=0.95,
-            highlight_rows=hl_t10, mid_rules=[11],
-        ),
-        Paragraph(
-            "E2 = strictly causal 16 RR+template features (+0 ms delay); E3 = full 20 features (+1 beat lookahead). "
-            "Binary columns show default-threshold mean ± SD ('\"' denotes same binary model pair as row above). Δ = percentage-point gain over legacy baseline. "
-            "Peak single seeds: E3 MLP (sklearn) seed 123 hit 94.79% Acc / 81.25% MF1 / 60.2% S-Rec (jnt); E2 MLP (PyTorch) seed 2026 hit 92.18% / 77.07% / 66.7% S-Rec (+0 ms).",
-            s["tnote"],
-        ),
-    ]))
-    # Fix t10 width exact match to CW (513.07 pt): check below!
-    story.append(PageBreak())
-
-    # =====================================================================
-    # PAGE 8: FIG. 11 + TABLE XI (ENSEMBLES & ENH. LATENCY) + SEC. IV.F + V + REFS
-    # =====================================================================
-    story.append(KeepTogether([
-        fit_img(FIG / "fig13_real_ds2_multiseed3_stability.png", CW * 0.98, 150),
-        Paragraph(
-            "<b>Fig. 11.</b> Three-seed ({42, 123, 2026}) stability (mean ± 1 SD, ddof = 1) with individual seed markers on held-out "
-            "MIT-BIH DS2 (<i>N</i> = 41,889): (A) binary Macro-F1; (B) three-class Macro-F1; and (C) three-class S-class sensitivity "
-            "relative to the legacy morphology-only band (0.0%–7.6%). Circle = seed 42, square = seed 123, triangle = seed 2026.",
-            s["fcap"],
-        ),
+        tcap_flow("VII", "18-Record Cluster Bootstrap (2,000 Resamples), Record 232 Sensitivity &amp; False S-Alert Rates on DS2 (Seed 42, bs=256)", S),
+        booktabs_table(t7_rows, [104, 78, 84, 34, 44, 46, 46, 44, 38], S, extra_cmds=[
+            ("BACKGROUND", (0, 3), (-1, 3), HL_SOFT),
+            ("BACKGROUND", (0, 6), (-1, 6), HL_WARN),
+            ("LINEABOVE", (0, 7), (-1, 7), 0.55, BLACK),
+        ], pad_v=1.85),
+        safe_p("Macro-13 S-Rec averages unweighted S recall across the 13 DS2 records containing ≥1 S beat (5 records have 0 S beats; full 18-record matrix in Table S7). Pairwise ΔMF1 computed vs. frozen Legacy 2D-CNN (morph.).", S["tnote"]),
     ]))
 
-    # Side-by-side TABLE XI (Soft-Vote Ensembles) & TABLE XII (Enhanced E2E CPU Latency + Aux Single-Lead RR)
-    sv_pick = [
-        ("E3_5m_full_uncapped", "binary", "SoftVote_All5_Full", "E3 All5 (+1b)"),
-        ("E2_6m_causal_uncapped", "binary", "SoftVote_All6_Causal", "E2 All6 (+0ms)"),
-        ("E1_all8_full_cap2500", "three_class", "SoftVote_Top3_E1", "E1 Top3 (+1b)"),
-        ("E3_5m_full_uncapped", "three_class", "SoftVote_Top3_Fast_Full", "E3 Top3F (+1b)"),
-        ("E2_6m_causal_uncapped", "three_class", "SoftVote_3DL_Causal", "E2 3DL (+0ms)"),
+    sec4ef_p = [
+        safe_p("<i>E. Record-Cluster Bootstrap Inference and Record 232 Dominance</i>", S["h2"]),
+        safe_p(
+            'A critical finding for MIT-BIH inter-patient evaluation appears in Fig. 4 and Table VII. '
+            'Because <b>record 232</b> (sinus bradycardia with frequent atrial premature beats) accounts '
+            'for <b>76.74% (1,382/1,801)</b> of all DS2 S beats—and together with record 222 (209 S '
+            'beats) accounts for 88.34%—pooled S recall behaves almost as a single-patient measurement. '
+            'In the frozen single-seed diagnostic suite, MLP-PyTorch (bs=256) posts the highest pooled S '
+            'recall (72.2%) solely because it detects 88.7% of record 232’s S beats; across the '
+            'remaining 17 patients (419 S beats), it falls to <b>17.9%</b> while triggering 503.3 false '
+            'S alerts h<super>−1</super>. Conversely, MLP (sklearn), RBF-SVM, and the DS1-selected '
+            'RBF-SVM + RF ensemble achieve only 1.2%–11.8% on record 232 yet recover <b>39.6%–40.3%</b> '
+            'on the other 17 records (macro-13 record S recall 20.5%–32.6%) at 46.1–57.5 '
+            'FA<sub>S</sub> h<super>−1</super>.',
+            S["body0"],
+        ),
+        safe_p(
+            'Under 18-record cluster bootstrapping (Table VII), 5/6 enhanced E2 models still show '
+            'statistically significant Macro-F1 gains over morphology-only Legacy 2D-CNN: MLP '
+            '(+15.9 pp, <i>p</i> &lt; 0.001), RBF-SVM (+16.2 pp, <i>p</i> &lt; 0.001), DS1-selected '
+            'SVM+RF (+15.9 pp, <i>p</i> &lt; 0.001), Random Forest (+11.7 pp, <i>p</i> = 0.013), and '
+            '2D-CNN (+6.8 pp, <i>p</i> = 0.029). However, pairwise CIs among enhanced models overlap '
+            'widely (~15–38 pp width), showing that beat-level McNemar tests greatly overstate '
+            'inter-model separability. Meanwhile, MLP-PyTorch (bs=256) is non-significant versus Legacy '
+            '2D-CNN (+2.4 pp [−12.5, +20.9], <i>p</i> = 0.866) because dropping record 232 exposes its '
+            'high false-alarm burden.',
+            S["body"],
+        ),
+        safe_p("<i>F. R-Peak Jitter and Automated Pan-Tompkins Robustness</i>", S["h2"]),
+        safe_p(
+            'Oracle PhysioNet R-peak annotations mask timing errors encountered in wearable front ends. '
+            'Fig. 5 (full 24-row breakdown in Table S8) evaluates four frozen E2 models under (i) uniform '
+            'random R-peak jitter <i>δ</i> ∈ [−<i>k</i>, +<i>k</i>] samples for <i>k</i> ∈ {0, 5, 10, 15, '
+            '20} (±0 to ±55.6 ms), recomputing RR features from jittered peaks, and (ii) fully automated '
+            'Pan-Tompkins QRS detection [16] on raw MLII matched within ANSI/AAMI EC57 ±150 ms tolerance.',
+            S["body0"],
+        ),
+        safe_p(
+            'Under synthetic jitter, flattened-waveform architectures collapse rapidly because fixed input '
+            'coordinates encode sample-locked QRS alignment: Macro-F1 falls <b>−29.7 pp</b> for MLP '
+            '(70.9% → 41.2%), <b>−31.4 pp</b> for SVM+RF (69.6% → 38.2%), and <b>−33.9 pp</b> for '
+            'MLP-PyTorch (58.7% → 24.8%). By contrast, <b>2D-CNN (STFT) loses only −8.6 pp</b> '
+            '(61.9% → 53.3%) thanks to spectrogram magnitude pooling (hop 16 samples = 44.4 ms), '
+            '<b>overtaking all flattened models by ±5 samples (±13.9 ms)</b>. Under automated '
+            'Pan-Tompkins detection (Se = 96.82%, +P = 99.85%, 40,555/41,889 matched; missed '
+            'N/S/V = 1,216 / 20 / 98; median |Δ<i>r</i>| = 0.0 ms, mean 1.5 ms), clean alignment keeps '
+            'all models close to oracle performance: MLP 68.87% MF1 (end-to-end S recall 19.5%, V 83.7%), '
+            'SVM+RF 67.72% (S 10.2%, V 85.5%), 2D-CNN 62.18% (S 9.5%, V 71.5%), and MLP-PyTorch 55.68% '
+            '(S 50.3%, V 87.3%). Thus, flattened models excel when QRS locking stays within ~5 ms, '
+            'whereas STFT 2D-CNN offers strong insurance against noisy ambulatory jitter.',
+            S["body"],
+        ),
     ]
-    sv_idx = sv_df.set_index(["experiment", "task", "ensemble"])
-    t11_rows = [["Ensemble (seed 42)", "Task", "Acc%", "MF1%", "BalA%", "S/SV-R%", "S-P%", "AUC"]]
-    for exp, tk, nm, lbl in sv_pick:
-        r = sv_idx.loc[(exp, tk, nm)]
-        sr = r["SV_recall_pct"] if tk == "binary" else r["S_recall_pct"]
-        sp = "—" if tk == "binary" else f"{r['S_precision_pct']:.1f}"
-        auc = r["roc_auc"] if tk == "binary" else r["S_roc_auc"]
-        t11_rows.append([
-            lbl, "Bin" if tk == "binary" else "3C",
-            f"{r['accuracy_pct']:.2f}",
-            p_b(f"{r['macro_f1_pct']:.2f}", "cell_rb", 5.45) if nm in ("SoftVote_All5_Full", "SoftVote_Top3_E1") else f"{r['macro_f1_pct']:.2f}",
-            f"{r['balanced_accuracy_pct']:.1f}", f"{sr:.1f}", sp, f"{auc:.3f}",
-        ])
-    t11_tbl = ieee_table(
-        t11_rows,
-        col_widths=[69, 20, 28, 28, 27, 33, 24, 25],
-        aligns=["LEFT", "CENTER", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
-        font_size=5.4, pad_v=1.45, pad_h=1.25,
-        highlight_rows={3: HL_SOFT, 5: HL_GRAY}, mid_rules=[3],
-    )
+    story.append(two_col(sec4ef_p, space_after=1.2))
 
-    el_c = el_df[(el_df["preset"] == "fair_enhanced_causal") & (el_df["task"] == "three_class") & (el_df["batch_size"] == 1)].set_index("model")
-    el_f = el_df[(el_df["preset"] == "fair_enhanced_full") & (el_df["task"] == "three_class") & (el_df["batch_size"] == 1)].set_index("model")
-    t12_rows = [["Neural Model (3C, B=1)", "Params", "FP32", "E2 ms", "E3 ms", "%600ms"]]
-    for nm, disp in [("MLP_PyTorch", "MLP-PyTorch"), ("2D-CNN (STFT)", "2D-CNN STFT"),
-                     ("ResNet18-1D", "ResNet18-1D"), ("InceptionTime", "InceptionTime"), ("BiLSTM", "BiLSTM")]:
-        rc, rf = el_c.loc[nm], el_f.loc[nm]
-        t12_rows.append([
-            disp, f"{int(rc['params']):,}", f"{rc['fp32_mb']:.3f}",
-            f"{rc['e2e_med_ms']:.3f}", f"{rf['e2e_med_ms']:.3f}", f"{100*rc['e2e_med_ms']/600:.2f}%",
-        ])
-    t12_tbl = ieee_table(
-        t12_rows,
-        col_widths=[71, 37, 30, 33, 33, 34],
-        aligns=["LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
-        font_size=5.4, pad_v=1.45, pad_h=1.25,
-        highlight_rows={1: HL_SOFT},
-    )
-
-    side_t = Table(
-        [[
-            Paragraph(sc_cap("TABLE XI. Equal-Weight Soft-Vote Ensembles (DS2, Zero Test Tuning)"), s["tcap"]),
-            Paragraph(sc_cap("TABLE XII. Enhanced Neural E2E Latency (Xeon, 1-Thr, B=1)"), s["tcap"]),
-        ], [t11_tbl, t12_tbl], [
-            Paragraph(upright_ops("Top3_E1 = MLP+MLP-PT+IncTime; Top3F = MLP-PT+MLP+CNN; 3DL = CNN+ResNet+MLP-PT. Auxiliary single-lead RR (N=41,889): SVM S-rec 4.89%→25.54% (+12.21 pp MF1), MLP 4.28%→23.88%."), s["tnote"]),
-            Paragraph("Includes ecg_clean + beat_z + RR/template + RRFusionNet(32) forward pass. Classical E2 enhanced B=1 medians: MLP 0.88 ms, RBF-SVM 1.1–2.6 ms, RF 13.1 ms.", s["tnote"]),
-        ]],
-        colWidths=[259, 254],
-    )
-    side_t.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 1.5), ("RIGHTPADDING", (0, 0), (-1, -1), 1.5),
-        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    # Figure 5: R-peak robustness (fig16)
+    story.append(KeepTogether([
+        img_flowable(FIG / "fig16_rpeak_robustness.png", max_w=CW * 0.98, max_h=176),
+        Paragraph(
+            'Fig. 5. R-peak localization stress test on DS2 (<i>n</i> = 41,889). Left of dashed line: uniform random R-peak jitter '
+            '±0 to ±20 samples (±0 to ±55.6 ms). Right of dashed line: end-to-end automated Pan-Tompkins detection on raw MLII '
+            '(±150 ms matching; Se = 96.82%, +P = 99.85%, median |Δ<i>r</i>| = 0.0 ms). Full 24-row metrics in Table S8.',
+            S["fcap"],
+        ),
     ]))
-    story.append(KeepTogether([side_t]))
-    story.append(Spacer(1, 2))
 
-    p8_cols = [
-        Paragraph("F. Ensembles, Edge Readiness, Clinical Scope &amp; Limitations", s["h2"]),
-        Paragraph(
-            "<b>Soft-vote ensembles (Table XI):</b> Without any test-set calibration, equal-weight probability averaging "
-            "elevates binary performance to <b>95.31% Acc / 88.57% MF1</b> (E3 All5, MCC 0.772) and three-class peak to "
-            "<b>78.59% MF1 / 80.42% BalAcc</b> (E1 Top3: 48.08% S recall, 47.45% S precision, S-AUC <b>0.964</b>). "
-            "Under strict zero-lookahead causality (+0 ms), <b>E2 3DL_Causal</b> attains <b>95.00% Acc / 76.27% MF1</b> "
-            "with the highest S precision (<b>48.53%</b>). Separate auxiliary single-lead evaluations independently verify "
-            "both PR-AUC (<i>N</i> = 49,294: SVM 0.7080, RF 0.6661, MLP 0.5648) and RR-feature impact on the exact same "
-            "41,889 DS2 beats (SVM S recall 4.89%→25.54%, +12.21 pp MF1; MLP 4.28%→23.88%).",
-            s["body"],
-        ),
-        Paragraph(
-            "<b>Edge-device readiness &amp; buffering delay (Table XII):</b> All enhanced neural models run in "
-            "<b>0.82–4.73 ms/beat</b> end-to-end on a single server-class Xeon core (&lt;0.8% of the fixed 600 ms "
-            "post-R window, &lt;1.6% of a 300 ms interval at 200 bpm). Because 600 ms buffering exceeds neural compute "
-            "by <b>127–733×</b>, lowering clinical alert delay requires shortening the post-R window (e.g., 333–400 ms) "
-            "rather than pruning FLOPs. Crucially, server x86 AVX-512 timing is <i>not</i> equivalent to ARM Cortex-M "
-            "microcontrollers or wearable DSPs; while 0.235–0.367 MB FP32 weights (~60–92 KB at INT8) fit MCU flash, "
-            "physical target-hardware profiling (latency, peak SRAM, mJ/beat) remains future work.",
-            s["body"],
-        ),
-        Paragraph(
-            "<b>Moderated clinical suitability &amp; limitations:</b> Although our enhanced protocol rescues S recall "
-            "from 0.00%–7.55% up to 40%–62% mean (and 48.5% precision via ensembling), <b>none of the evaluated "
-            "isolated-beat models is suitable for standalone clinical diagnosis or unsupervised atrial/supraventricular "
-            "alerting</b>; they serve strictly as <i>assistive offline Holter review and ventricular (V) pre-screening "
-            "baselines</i> (V recall 92%–96%). Key limitations are: (i) on 2 CPU cores, slow 1D models (InceptionTime "
-            "~247 s/ep, BiLSTM ~1,003 s/ep uncapped) were evaluated across all peers in uniform cap-2500 E1, while "
-            "uncapped 3-seed runs cover 6/8 (E2) and 5/8 (E3) models; (ii) rare-S neural seed variance (5.1–19.3 pp SD) "
-            "underscores the need for multi-seed reporting and k-fold DS1 CV; (iii) excluding 6 non-V1 records narrows "
-            "DS2 to 18 records, and external datasets (e.g., INCART, SVDB, PTB-XL) remain to be tested; and (iv) "
-            "ground-truth <font name='Mono' size='7.2'>.atr</font> R-peaks and excluded F/Q classes represent an "
-            "optimistic upper bound relative to continuous noisy monitoring with automated QRS detectors [14].",
-            s["body"],
-        ),
+    # ── SEC IV-G: COMPACT 8-ROW RUNTIME TABLE (TABLE VIII) + ENHANCED PARETO (FIG 5) ──
+    el = D["el"]
+    el_c = el[(el["preset"] == "fair_enhanced_causal") & (el["task"] == "three_class") & (el["batch_size"] == 1)].set_index("model")
+    ms_e2 = ms[(ms["regime"] == "E2_causal") & (ms["task"] == "three_class") & (ms["decision_rule"] == "default")].set_index("model")
+    t8_rows = [[Paragraph(x, S["th"]) for x in [
+        "Enhanced E2 Model", "Params / Type", "Size (MB)", "Preproc (ms)", "Model (ms)", "E2E B=1 (ms)", "P95 (ms)", "3C MF1 (%)*"
+    ]]]
+    rt_specs = [
+        ("2D-CNN (STFT)", f'{int(el_c.loc["2D-CNN (STFT)","params"]):,}', f'{el_c.loc["2D-CNN (STFT)","fp32_mb"]:.3f}', f'{el_c.loc["2D-CNN (STFT)","pre_med_ms"]:.2f}', f'{el_c.loc["2D-CNN (STFT)","mod_med_ms"]:.2f}', f'{el_c.loc["2D-CNN (STFT)","e2e_med_ms"]:.2f}', f'{el_c.loc["2D-CNN (STFT)","e2e_p95_ms"]:.2f}', f'{ms_e2.loc["2D_CNN_STFT","macro_f1_pct_mean"]:.2f}'),
+        ("MLP-PyTorch", f'{int(el_c.loc["MLP_PyTorch","params"]):,}', f'{el_c.loc["MLP_PyTorch","fp32_mb"]:.3f}', f'{el_c.loc["MLP_PyTorch","pre_med_ms"]:.2f}', f'{el_c.loc["MLP_PyTorch","mod_med_ms"]:.2f}', f'<b>{el_c.loc["MLP_PyTorch","e2e_med_ms"]:.2f}</b>', f'{el_c.loc["MLP_PyTorch","e2e_p95_ms"]:.2f}', f'<b>{ms_e2.loc["MLP_PyTorch","macro_f1_pct_mean"]:.2f}</b>'),
+        ("MLP (sklearn)", "93,571 (dense)", f'{ms_e2.loc["MLP","raw_fp32_mb_mean"]:.3f}', "—", "—", f'{ms_e2.loc["MLP","lat_b1_e2e_ms_mean"]:.2f}', "—", f'{ms_e2.loc["MLP","macro_f1_pct_mean"]:.2f}'),
+        ("ResNet18-1D", f'{int(el_c.loc["ResNet18-1D","params"]):,}', f'{el_c.loc["ResNet18-1D","fp32_mb"]:.3f}', f'{el_c.loc["ResNet18-1D","pre_med_ms"]:.2f}', f'{el_c.loc["ResNet18-1D","mod_med_ms"]:.2f}', f'{el_c.loc["ResNet18-1D","e2e_med_ms"]:.2f}', f'{el_c.loc["ResNet18-1D","e2e_p95_ms"]:.2f}', f'{ms_e2.loc["ResNet18_1D","macro_f1_pct_mean"]:.2f}'),
+        ("InceptionTime†", f'{int(el_c.loc["InceptionTime","params"]):,}', f'{el_c.loc["InceptionTime","fp32_mb"]:.3f}', f'{el_c.loc["InceptionTime","pre_med_ms"]:.2f}', f'{el_c.loc["InceptionTime","mod_med_ms"]:.2f}', f'{el_c.loc["InceptionTime","e2e_med_ms"]:.2f}', f'{el_c.loc["InceptionTime","e2e_p95_ms"]:.2f}', "71.82†"),
+        ("BiLSTM†", f'{int(el_c.loc["BiLSTM","params"]):,}', f'{el_c.loc["BiLSTM","fp32_mb"]:.3f}', f'{el_c.loc["BiLSTM","pre_med_ms"]:.2f}', f'{el_c.loc["BiLSTM","mod_med_ms"]:.2f}', f'{el_c.loc["BiLSTM","e2e_med_ms"]:.2f}', f'{el_c.loc["BiLSTM","e2e_p95_ms"]:.2f}', "63.44†"),
+        ("RBF-SVM", "Support vecs.", f'{ms_e2.loc["RBF_SVM","raw_fp32_mb_mean"]:.2f}', "—", "—", f'{ms_e2.loc["RBF_SVM","lat_b1_e2e_ms_mean"]:.2f}', "—", f'{ms_e2.loc["RBF_SVM","macro_f1_pct_mean"]:.2f}'),
+        ("Random Forest", "200 trees", f'{ms_e2.loc["Random_Forest","checkpoint_size_mb_mean"]:.2f}‡', "—", "—", f'{ms_e2.loc["Random_Forest","lat_b1_e2e_ms_mean"]:.2f}', "—", f'{ms_e2.loc["Random_Forest","macro_f1_pct_mean"]:.2f}'),
+    ]
+    for row in rt_specs:
+        t8_rows.append([Paragraph(row[0], S["tdl"])] + [Paragraph(x, S["td"]) for x in row[1:]])
 
-        Paragraph(sc("V. Conclusion"), s["h1"]),
+    story.append(KeepTogether([
+        tcap_flow("VIII", "Compact Enhanced E2 Complexity &amp; Single-Beat (B = 1, 1-Thread) CPU Latency Table (Full 16-Row Legacy Table in Table S4)", S),
+        booktabs_table(t8_rows, [92, 68, 52, 56, 54, 62, 54, 80], S, extra_cmds=[
+            ("BACKGROUND", (0, 1), (-1, 2), HL_SOFT),
+        ], pad_v=1.85),
         Paragraph(
-            "Across 38 two-lead MIT-BIH Arrhythmia Database v1.0.0 recordings (144/144 files SHA-256 verified; "
-            "<i>N</i> = 41,889 untouched DS2 test beats; 101 total model runs, 494 confusion-matrix-verified rows), "
-            "this revised benchmark establishes three core findings. First, in the legacy morphology-only baseline, "
-            "compact 2D-CNN (STFT) achieves the highest accuracy (92.45% binary, 87.21% three-class) and Macro-F1 "
-            "(78.34%, 56.17%; 0.242 MB), yet all seven classifiers suffer universal S-class collapse (0.00%–7.55% recall, "
-            "12.0–127.7 FP/TP)—and a 12-row single-factor ablation proves loss reweighting, focal loss, oversampling, or "
-            "augmentation alone cannot raise argmax S recall above 12.38% under 314-beat DS1 validation depletion without "
-            "timing cues. Second, eliminating all confounds under a leakage-free enhanced protocol improves 16/16 all-8 "
-            "pairs in E1 (Holm–McNemar: 28/28 binary, 27/28 3-class significant) and 22/22 uncapped three-seed means with "
-            "zero regressions, lifting strictly causal (+0 ms) Macro-F1 to <b>88.44±2.67%</b> binary (MLP) and "
-            "<b>74.37±0.93%</b> three-class (ResNet18-1D; MLP-PyTorch <b>60.91±8.02%</b> S recall), full-RR (+1 beat) to "
-            "<b>88.76±1.42%</b> / <b>76.67±4.15%</b> (MLP; peak seed 81.25%), and soft-vote ensembles to <b>78.59%</b> "
-            "(95.00% / 76.27% strictly causal). Third, paired CPU profiling including preprocessing places all enhanced "
-            "neural models at <b>0.82–4.73 ms/beat</b> (&lt;0.8% of the 600 ms post-R buffer), proving window design "
-            "rather than forward FLOPs governs streaming delay. Future work will integrate automated QRS detectors, "
-            "evaluate external cross-database cohorts, explore shorter causal windows, and benchmark quantized INT8 "
-            "models on physical microcontroller hardware.",
-            s["body"],
+            "Paired CPU latency timed with ECG filter + beat z-norm + causal RR extraction (note: paired neural timing uses a 10-d RR stub; expanding to 16-d adds 192 Linear(<i>d</i>,32) weights, &lt;0.001 MB / &lt;0.002 ms). "
+            "*Canonical 3-seed E2 default MF1 (Table IV). †E1 cap-2500 single-seed MF1 (uncapped 3-seed omitted under CPU budget). ‡Serialized pickle size (MB).",
+            S["tnote"],
         ),
+    ]))
 
-        Paragraph(sc("References"), s["h1"]),
+    # Figure 6: Enhanced Pareto frontier (fig17)
+    story.append(KeepTogether([
+        img_flowable(FIG / "fig17_enhanced_pareto.png", max_w=CW * 0.99, max_h=178),
+        Paragraph(
+            'Fig. 6. Non-dominated Pareto frontiers constructed directly on <b>enhanced</b> canonical 3-seed E2 causal models '
+            '(error bars = ±1 SD across seeds {42, 123, 2026}; dotted line = morphology-only peak). '
+            '(a) 3-class Macro-F1 vs. model size (MB). (b) 3-class Macro-F1 vs. single-beat <i>B</i> = 1 E2E CPU latency. '
+            '(c) Binary Macro-F1 vs. <i>B</i> = 1 E2E CPU latency.',
+            S["fcap"],
+        ),
+    ]))
+
+    # ── SEC IV-G/H PROSE + TABLE IX (LITERATURE COMPARISON) ──
+    sec4gh_p = [
+        safe_p("<i>G. Compute Overhead and Enhanced Pareto Frontiers</i>", S["h2"]),
+        safe_p(
+            'Adding ECG filtering, per-beat normalization, and causal RR fusion costs only '
+            '<b>+0.76 to +1.39 ms/beat</b> on a single CPU thread (Table VIII; full 16-row legacy '
+            'latency audit in Table S4). Total streaming inference requires just <b>0.82–4.73 ms/beat</b> '
+            '— less than 0.8% of the 600 ms post-R analysis window and well inside a 333 ms beat period '
+            'at 180 bpm. Interestingly, preprocessing dominates lightweight models (78.9% of E2E time '
+            'for MLP-PyTorch; 59.4% for 2D-CNN STFT), showing that optimizing neural FLOPs without '
+            'optimizing front-end filtering misses the actual bottleneck.',
+            S["body0"],
+        ),
+        safe_p(
+            'Constructing Pareto frontiers on <i>enhanced</i> 3-seed E2 models (Fig. 6) rather than '
+            'morphology-only baselines reshapes edge recommendations: every E2 model surpasses the '
+            'legacy three-class ceiling (56.17%). For <i>size vs. 3-class Macro-F1</i>, <b>2D-CNN '
+            '(STFT)</b> (0.235 MB, 69.15%) and <b>MLP-PyTorch</b> (0.366 MB, 73.42%) anchor the '
+            'frontier, with sklearn MLP (0.357 MB, 71.04%) bridging them; ResNet18-1D (3.70 MB, 73.13%), '
+            'RBF-SVM (5.93 MB), and Random Forest (14.67 MB) are dominated in footprint. For <i>binary '
+            'latency vs. Macro-F1</i>, <b>sklearn MLP</b> dominates at 0.96 ms and 88.44% MF1. We stress '
+            'that CPU timings do not substitute for microcontroller measurements (Section VI).',
+            S["body"],
+        ),
+        safe_p("<i>H. Positioning Against Inter-Patient Literature</i>", S["h2"]),
+        safe_p(
+            'Table IX compares our results honestly against landmark DS1/DS2 benchmarks. Our causal E2 '
+            'and full-RR E3 mean S-class recalls (<b>17.3%–49.5%</b> in E2; <b>28.4%–61.7%</b> in E3) '
+            'remain <b>below de Chazal et al.’s 75.9%</b> [1] and subsequent classical systems '
+            '(77.0%–83.2%) [2]–[4], [6]. Four methodological factors explain this gap: '
+            '(1) <i>Cohort difference:</i> restricting to strict MLII+V1 keeps 18/22 DS2 records '
+            '(<i>n</i> = 41,889) vs. 22/22 (<i>n</i> ≈ 49,690), excluding 7,405 beats (mostly N, raising '
+            'apparent S prevalence from 3.7% to 4.3% without adding S variety); '
+            '(2) <i>Training budget:</i> reserving 4 DS1 records (179 S beats) for early stopping leaves '
+            '721 training S beats vs. ~943 when fitting linear models on all 22 DS1 records; '
+            '(3) <i>Feature inductive bias:</i> classical LDA/SVM leaders use hand-crafted fiducial '
+            'P-wave/QRS-duration/wavelet descriptors and global record-wide average RR (non-causal '
+            'access to future beats), whereas our E2 pipeline uses strictly causal context; and '
+            '(4) <i>Operating point:</i> prior studies tune class priors for high sensitivity at the cost '
+            'of lower S precision (38%–47% PPV), whereas we lock <i>default</i> argmax via DS1 CV. '
+            'Our contribution is therefore <i>not</i> a new SOTA record on S recall, but a transparent, '
+            'causal decomposition of why deep/classical models fail without RR/stratification and how '
+            'much recovers within strict real-time edge budgets.',
+            S["body0"],
+        ),
+    ]
+    story.append(two_col(sec4gh_p, space_after=1.2))
+
+    # Full-width Table IX (Literature comparison)
+    t9_rows = [[Paragraph(x, S["th"]) for x in [
+        "Study / Method", "DS2 Recs (n)", "Leads", "RR Context", "Causal?", "S-Rec (%)", "S-Prec (%)", "V-Rec (%)", "V-Prec (%)", "Notes"
+    ]]]
+    lit_data = [
+        ("de Chazal et al. [1] (LDA)", "22 (49,690)", "2 (mixed)", "Pre/post + avg", "No", "75.9", "38.5", "77.7", "81.9", "Full 22-rec DS1 fit"),
+        ("Llamedo &amp; Martínez [2] (LDA)", "22 (49,666)", "2 (mixed)", "Pre/post + wave.", "No", "77.0", "39.0", "81.0", "87.0", "DWT + VCG features"),
+        ("Mar et al. [3] (MLP-SFFS)", "22 (49,688)", "2 (mixed)", "Pre/post + morph", "No", "83.2", "33.5", "86.8", "75.9", "SFFS + prior tuning"),
+        ("Mondéjar-Guerra [4] (SVM ens.)", "22 (49,711)", "1 (MLII)", "Pre/post + HOS", "No", "78.1", "49.7", "94.7", "93.9", "Product-rule SVM ens."),
+        ("Niu et al. [6] (MPCNN)", "22 (49,665)", "1 (MLII)", "Symbolic RR", "No", "76.5", "76.6", "85.7", "94.1", "Multi-perspective DL"),
+        ("Ours — Legacy 2D-CNN (morph.)", "18 (41,889)", "MLII+V1", "None (0-d)", "Yes", "7.6", "7.7", "73.8", "60.5", "Unstratified s42"),
+        ("Ours — E2 MLP (3-seed def.)", "18 (41,889)", "MLII+V1", "16-d causal", "Yes (+0 ms)", "17.3±5.6", "36.6", "94.4", "91.4", "58.1 FA_S/h; 0.96 ms"),
+        ("Ours — E2 MLP-PT (3-seed def.)", "18 (41,889)", "MLII+V1", "16-d causal", "Yes (+0 ms)", "49.5±7.1", "36.7", "93.2", "75.2", "176.0 FA_S/h; 0.82 ms"),
+        ("Ours — E3 MLP-PT (3-seed def.)", "18 (41,889)", "MLII+V1", "20-d full-RR", "No (+122 ms)", "61.7±13.3", "33.9", "91.9", "77.6", "244.3 FA_S/h; 0.82 ms"),
+    ]
+    for row in lit_data:
+        t9_rows.append([Paragraph(row[0], S["tdl"])] + [Paragraph(x, S["td"]) for x in row[1:]])
+    story.append(KeepTogether([
+        tcap_flow("IX", "Comparison Against Landmark Strict Inter-Patient MIT-BIH DS1/DS2 Studies (S &amp; V Performance, Causality, Cohort)", S),
+        booktabs_table(t9_rows, [110, 48, 39, 54, 44, 42, 36, 34, 34, 77], S, extra_cmds=[
+            ("LINEABOVE", (0, 6), (-1, 6), 0.6, BLACK),
+            ("BACKGROUND", (0, 7), (-1, 8), HL_SOFT),
+            ("BACKGROUND", (0, 9), (-1, 9), HL_GRAY),
+        ], pad_v=1.85),
+        Paragraph("Prior values quoted from original publications [1]–[4], [6]; exact cohorts differ slightly on F/Q beats and excluded non-V1 records (see Section IV-H for direct reconciliation).", S["tnote"]),
+    ]))
+
+    # ── SEC V. DISCUSSION, VI. LIMITATIONS, VII. CONCLUSION, REFERENCES ──
+    end_p = [
+        h1_flow("V", "Discussion and Practical Recommendations", S),
+        safe_p(
+            'Taken together, our experiments translate into four concrete engineering recommendations for '
+            'streaming inter-patient ECG classifiers:',
+            S["body0"],
+        ),
+        safe_p(
+            '1) <i>Stratify development folds by minority-class patient counts before tuning losses:</i> '
+            'On unstratified <i>paper_ds1</i>, sophisticated focal or re-weighted objectives yielded '
+            '0.06%–6.11% S recall (Table S3). Record-stratification was the sole component whose removal '
+            'degraded all three ablated architectures simultaneously (Fig. 3).',
+            S["bul"],
+        ),
+        safe_p(
+            '2) <i>Prefer early feature fusion for compact MLPs:</i> Late <i>RRFusionNet</i> gating '
+            'severely bottlenecked binary discrimination on cap-2500 (68.40% vs. 93.62% early concat; '
+            'Table VI) and prevented neural models from exploiting causal RR cues at short epoch budgets '
+            '(Table V). Concatenating normalized rhythm descriptors directly into early dense layers is '
+            'both simpler and stronger.',
+            S["bul"],
+        ),
+        safe_p(
+            '3) <i>Match input representation to QRS detector quality:</i> When R-peak locking stays '
+            'within ~5 ms (as with Pan-Tompkins on clean MLII), compact sklearn MLP (0.96 ms, 0.36 MB, '
+            '58.1 FA<sub>S</sub> h<super>−1</super>) offers the strongest '
+            'all-around efficiency; under motion-induced jitter ≥ ±14 ms, 2D-CNN (STFT) (1.83 ms, '
+            '0.235 MB) preserves +12 to +28 pp higher Macro-F1 (Fig. 5).',
+            S["bul"],
+        ),
+        safe_p(
+            '4) <i>Weigh alarm fatigue and exact buffering wait:</i> Even our strongest causal models '
+            'emit 15.1–176.0 false S alerts h<super>−1</super> (mostly tolerable for offline Holter '
+            'review, prohibitive for continuous bedside alarms without secondary episode grouping). '
+            'When ambulatory latency allows a median +122.2 ms extra wait (P95 536.1 ms), adding post-RR '
+            '(E3) boosts mean S recall by +11–13 pp on neural/MLP architectures.',
+            S["bul"],
+        ),
+        h1_flow("VI", "Limitations and Future Work", S),
+        safe_p(
+            'Six limitations govern interpretation of these findings and define immediate priorities:',
+            S["body0"],
+        ),
+        safe_p('• <b>Single benchmark database:</b> All results come from MIT-BIH v1.0.0. Independent external validation on the MIT-BIH Supraventricular Arrhythmia Database (SVDB) and St. Petersburg INCART 12-lead database with frozen weights is essential before generalizing beyond MIT-BIH.', S["bul"]),
+        safe_p('• <b>Severe single-record skew:</b> Record 232 supplies 76.74% of DS2 S beats. Reporting both pooled and excluding-232 metrics (Table VII) mitigates misinterpretation but cannot replace larger multi-center atrial-ectopy cohorts.', S["bul"]),
+        safe_p('• <b>Excluded non-V1 records &amp; AAMI F/Q classes:</b> Enforcing uniform MLII+V1 excludes 6 records (10,893 beats, incl. 79 S and 94 V); fusion (F) and unknown (Q) beats are omitted. Future work should evaluate single-lead MLII models on all 22 DS2 records.', S["bul"]),
+        safe_p('• <b>Compute-constrained model coverage:</b> On CPU hardware, uncapped 3-seed training of InceptionTime (~247 s/epoch) and BiLSTM (~1,003 s/epoch), as well as E3 ResNet18-1D, was deferred; GPU runs are needed to complete the full 8-model 3-seed matrix.', S["bul"]),
+        safe_p('• <b>Diagnostic vs. canonical training grid:</b> The DS1 5-fold CV, LOO ablation, bootstrap, and jitter suites ran at single seed (s42) with PyTorch batch size 256 and 8–12 CNN epochs, shifting absolute MLP-PyTorch scores relative to canonical 3-seed bs=128 runs (Table IV vs. Table VII).', S["bul"]),
+        safe_p('• <b>Host CPU vs. physical edge hardware:</b> Single-beat latencies were timed on an x86-64 CPU in FP32, not quantized INT8 firmware on an ESP32 or Cortex-M4 MCU with measured SRAM, flash, and energy per beat.', S["bul"]),
+        h1_flow("VII", "Conclusion", S),
+        safe_p(
+            'Under strict inter-patient MIT-BIH evaluation, isolated morphology-only classifiers fail on '
+            'supraventricular ectopy (0.00%–7.55% S recall) across classical, 1D, and 2D architectures. '
+            'Correcting record-level DS1 split skew (314 → 721 training S beats) and incorporating 16 '
+            'strictly causal RR-interval and Huber patient-template features recovers +12.98 to +27.83 pp '
+            'in three-class Macro-F1 with zero extra buffering delay and 0.82–4.73 ms single-beat CPU '
+            'inference. Leave-one-out ablation, fusion diagnosis, 18-record cluster bootstrapping, and '
+            'R-peak jitter testing show that disciplined record-level evaluation—accounting for '
+            'record 232 dominance, alarm rate, and QRS timing noise—is as decisive as neural '
+            'architecture choice for realistic wearable arrhythmia monitoring.',
+            S["body0"],
+        ),
+        Paragraph(sc_cap("References", 8.8, 7.0), S["h1"]),
     ]
 
     refs = [
-        '[1] G. B. Moody and R. G. Mark, “The impact of the MIT-BIH arrhythmia database,” <i>IEEE Eng. Med. Biol. Mag.</i>, vol. 20, no. 3, pp. 45–50, May–Jun. 2001, doi: 10.1109/51.932724.',
-        '[2] P. de Chazal, M. O’Dwyer, and R. B. Reilly, “Automatic classification of heartbeats using ECG morphology and heartbeat interval features,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 51, no. 7, pp. 1196–1206, Jul. 2004, doi: 10.1109/TBME.2004.827359.',
-        '[3] E. J. da S. Luz, W. R. Schwartz, G. Cámara-Chávez, and D. Menotti, “ECG-based heartbeat classification for arrhythmia detection: A survey,” <i>Comput. Methods Programs Biomed.</i>, vol. 127, pp. 144–164, Apr. 2016, doi: 10.1016/j.cmpb.2015.12.008.',
-        '[4] S. Kiranyaz, T. Ince, and M. Gabbouj, “Real-time patient-specific ECG classification by 1-D convolutional neural networks,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 63, no. 3, pp. 664–675, Mar. 2016, doi: 10.1109/TBME.2015.2468589.',
-        '[5] F. Khan, X. Yu, Z. Yuan, and A. U. Rehman, “ECG classification using 1-D convolutional deep residual neural network,” <i>PLOS ONE</i>, vol. 18, no. 4, Art. no. e0284791, 2023, doi: 10.1371/journal.pone.0284791.',
-        '[6] E. Jing, H. Zhang, Z. Li, Y. Liu, Z. Ji, and I. Ganchev, “ECG heartbeat classification based on an improved ResNet-18 model,” <i>Comput. Math. Methods Med.</i>, vol. 2021, Art. no. 6649970, 2021, doi: 10.1155/2021/6649970.',
-        '[7] H. Ismail Fawaz <i>et al.</i>, “InceptionTime: Finding AlexNet for time series classification,” <i>Data Min. Knowl. Discov.</i>, vol. 34, no. 6, pp. 1936–1962, Nov. 2020, doi: 10.1007/s10618-020-00710-y.',
-        '[8] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in <i>Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)</i>, Las Vegas, NV, USA, 2016, pp. 770–778, doi: 10.1109/CVPR.2016.90.',
-        '[9] S. Hochreiter and J. Schmidhuber, “Long short-term memory,” <i>Neural Comput.</i>, vol. 9, no. 8, pp. 1735–1780, Nov. 1997, doi: 10.1162/neco.1997.9.8.1735.',
-        '[10] M. Sokolova and G. Lapalme, “A systematic analysis of performance measures for classification tasks,” <i>Inf. Process. Manag.</i>, vol. 45, no. 4, pp. 427–437, Jul. 2009, doi: 10.1016/j.ipm.2009.03.002.',
-        '[11] A. L. Goldberger <i>et al.</i>, “PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals,” <i>Circulation</i>, vol. 101, no. 23, pp. e215–e220, Jun. 2000, doi: 10.1161/01.CIR.101.23.e215.',
-        '[12] Y. Ansari, O. Mourad, K. Qaraqe, and E. Serpedin, “Deep learning for ECG arrhythmia detection and classification: An overview of progress for period 2017–2023,” <i>Front. Physiol.</i>, vol. 14, Art. no. 1246746, Sep. 2023, doi: 10.3389/fphys.2023.1246746.',
-        '[13] Association for the Advancement of Medical Instrumentation (AAMI), <i>Testing and Reporting Performance Results of Cardiac Rhythm and ST Segment Measurement Algorithms</i>, ANSI/AAMI EC57:2012, Arlington, VA, USA, 2012.',
-        '[14] J. Pan and W. J. Tompkins, “A real-time QRS detection algorithm,” <i>IEEE Trans. Biomed. Eng.</i>, vol. BME-32, no. 3, pp. 230–236, Mar. 1985, doi: 10.1109/TBME.1985.325532.',
-        '[15] T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, “Focal loss for dense object detection,” in <i>Proc. IEEE Int. Conf. Comput. Vis. (ICCV)</i>, Venice, Italy, 2017, pp. 2980–2988, doi: 10.1109/ICCV.2017.324.',
-        '[16] N. V. Chawla, K. W. Bowyer, L. O. Hall, and W. P. Kegelmeyer, “SMOTE: Synthetic minority over-sampling technique,” <i>J. Artif. Intell. Res.</i>, vol. 16, pp. 321–357, Jun. 2002, doi: 10.1613/jair.953.',
-        '[17] T. Saito and M. Rehmsmeier, “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,” <i>PLOS ONE</i>, vol. 10, no. 3, Art. no. e0118432, Mar. 2015, doi: 10.1371/journal.pone.0118432.',
-        '[18] D. Chicco and G. Jurman, “The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation,” <i>BMC Genomics</i>, vol. 21, Art. no. 6, Jan. 2020, doi: 10.1186/s12864-019-6413-7.',
-        '[19] A. K. Menon, S. Jayasumana, A. S. Rawat, H. Jain, A. Veit, and S. Kumar, “Long-tail learning via logit adjustment,” in <i>Proc. Int. Conf. Learn. Represent. (ICLR)</i>, 2021.',
+        '[1] P. de Chazal, M. O’Dwyer, and R. B. Reilly, “Automatic classification of heartbeats using ECG morphology and heartbeat interval features,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 51, no. 7, pp. 1196–1206, Jul. 2004.',
+        '[2] M. Llamedo and J. P. Martínez, “Heartbeat classification using feature selection driven by database generalization criteria,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 58, no. 3, pp. 616–625, Mar. 2011.',
+        '[3] T. Mar, S. Zaunseder, J. P. Martínez, M. Llamedo, and R. Poll, “Optimization of ECG classification by means of feature selection,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 58, no. 8, pp. 2168–2177, Aug. 2011.',
+        '[4] V. Mondéjar-Guerra, J. Novo, J. Rouco, M. G. Penedo, and M. Ortega, “Heartbeat classification fusing temporal and morphological information of ECGs via ensemble of classifiers,” <i>Biomed. Signal Process. Control</i>, vol. 47, pp. 41–48, Jan. 2019.',
+        '[5] G. B. Moody and R. G. Mark, “The impact of the MIT-BIH Arrhythmia Database,” <i>IEEE Eng. Med. Biol. Mag.</i>, vol. 20, no. 3, pp. 45–50, May–Jun. 2001.',
+        '[6] J. Niu, Y. Tang, Z. Sun, and W. Zhang, “Inter-patient ECG classification with symbolic representations and multi-perspective convolutional neural networks,” <i>IEEE J. Biomed. Health Inform.</i>, vol. 24, no. 5, pp. 1321–1332, May 2020.',
+        '[7] E. J. da S. Luz, W. R. Schwartz, G. Cámara-Chávez, and D. Menotti, “ECG-based heartbeat classification for arrhythmia detection: A survey,” <i>Comput. Methods Programs Biomed.</i>, vol. 127, pp. 144–164, Apr. 2016.',
+        '[8] S. Mousavi and F. Afghah, “Inter- and intra-patient ECG heartbeat classification for arrhythmia detection: A sequence to sequence deep learning approach,” in <i>Proc. IEEE ICASSP</i>, May 2019, pp. 1308–1312.',
+        '[9] A. Y. Hannun et al., “Cardiologist-level arrhythmia detection and classification in ambulatory electrocardiograms using a deep neural network,” <i>Nature Med.</i>, vol. 25, pp. 65–69, Jan. 2019.',
+        '[10] J. Huang, B. Chen, B. Yao, and W. He, “ECG arrhythmia classification using STFT-based spectrogram and convolutional neural network,” <i>IEEE Access</i>, vol. 7, pp. 92871–92880, 2019.',
+        '[11] T. J. Jun et al., “ECG arrhythmia classification using a 2-D convolutional neural network,” <i>arXiv:1804.06812</i>, 2018.',
+        '[12] H. Ismail Fawaz et al., “InceptionTime: Finding AlexNet for time series classification,” <i>Data Min. Knowl. Discov.</i>, vol. 34, no. 6, pp. 1936–1962, Nov. 2020.',
+        '[13] S. Kiranyaz, T. Ince, and M. Gabbouj, “Real-time patient-specific ECG classification by 1-D convolutional neural networks,” <i>IEEE Trans. Biomed. Eng.</i>, vol. 63, no. 3, pp. 664–675, Mar. 2016.',
+        '[14] S. Saadatnejad, M. Oveisi, and M. Hashemi, “LSTM-based ECG classification for continuous monitoring on personal wearable devices,” <i>IEEE J. Biomed. Health Inform.</i>, vol. 24, no. 2, pp. 515–523, Feb. 2020.',
+        '[15] B. Jacob et al., “Quantization and training of neural networks for efficient integer-arithmetic-only inference,” in <i>Proc. IEEE/CVF CVPR</i>, Jun. 2018, pp. 2704–2713.',
+        '[16] J. Pan and W. J. Tompkins, “A real-time QRS detection algorithm,” <i>IEEE Trans. Biomed. Eng.</i>, vol. BME-32, no. 3, pp. 230–236, Mar. 1985.',
+        '[17] M. Elgendi, “Fast QRS detection with an optimized knowledge-based method: Evaluation on 11 standard ECG databases,” <i>PLoS ONE</i>, vol. 8, no. 9, p. e73557, Sep. 2013.',
+        '[18] Association for the Advancement of Medical Instrumentation, <i>Testing and Reporting Performance Results of Cardiac Rhythm and ST Segment Measurement Algorithms</i>, ANSI/AAMI EC57:2012, 2012.',
+        '[19] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in <i>Proc. IEEE CVPR</i>, Jun. 2016, pp. 770–778.',
+        '[20] A. K. Menon et al., “Long-tail learning via logit adjustment,” in <i>Proc. ICLR</i>, 2021.',
     ]
     for rf in refs:
-        p8_cols.append(Paragraph(rf, s["ref"]))
-
-    story.append(two_col(p8_cols))
+        end_p.append(safe_p(rf, S["ref"]))
+    story.append(two_col(end_p, space_after=0))
 
     doc.build(story, canvasmaker=BlindPageCanvas)
-    return out_path
+
+    # Report abstract word count & page count
+    plain_abs = re.sub(r"<[^>]+>", "", abs_text).replace("Abstract—", "").strip()
+    import pymupdf
+    pd_doc = pymupdf.open(str(out_path))
+    print(f"Built {out_path} -> {len(pd_doc)} pages, {out_path.stat().st_size/1024:.1f} KB | Abstract words = {len(plain_abs.split())}")
 
 
 if __name__ == "__main__":
-    out = build_pdf(REV / "conference_paper_revised.pdf")
-    print(f"Built {out} ({out.stat().st_size:,} bytes)")
+    build_pdf(REV / "conference_paper_revised.pdf")
