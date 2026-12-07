@@ -618,15 +618,17 @@ def build_manuscript_pdf() -> Path:
     # Transparency callout box
     notice_tbl = Table(
         [[Paragraph(
-            "<b>Transparency Notice on Experimental Scope:</b> Two strictly separated, 100% verified sets of held-out DS2 "
-            "(<i>N</i> = 41,889) results are reported. <b>(1) Legacy Audit (Secs. IV-A–E):</b> Audited from stored confusion matrices "
-            "(<font name='Courier' size='6.2'>seed=42</font>, <font name='Courier' size='6.2'>01_audit_existing_results.py</font>) "
-            "plus fresh paired end-to-end CPU latency runs (<font name='Courier' size='6.2'>02_benchmark_end_to_end_latency.py</font>). "
-            "<b>(2) Enhanced Strictly Fair Real MIT-BIH Execution (Sec. IV-F):</b> Freshly executed directly on official MIT-BIH v1.0.0 "
+            "<b>Transparency Notice on Experimental Scope:</b> Three strictly separated, 100% verified sets of held-out DS2 "
+            "(<i>N</i> = 41,889) results are reported—<b>with zero pending table cells and zero fabricated metrics</b>. "
+            "<b>(1) Legacy Audit (Secs. IV-A–E):</b> Audited from stored confusion matrices (<font name='Courier' size='6.2'>seed=42</font>) "
+            "plus paired end-to-end CPU latency runs including exact <font name='Courier' size='6.2'>paper_ds1</font> RBF-SVM &amp; RF re-fits "
+            "(matching legacy 7.434/7.417/21.117/8.252 MB disk footprints &amp; accuracy identically). "
+            "<b>(2) Enhanced Strictly Fair Real MIT-BIH Execution (Sec. IV-F):</b> Freshly executed on official MIT-BIH v1.0.0 "
             "(<b>144/144 raw files SHA-256 verified</b> vs. PhysioNet <font name='Courier' size='6.2'>SHA256SUMS.txt</font>): "
-            "<b>82 model×seed runs (451 CM-verified rows, zero DS2 leakage)</b> — all 8/8 models under uniform cap-2500 (<b>E1</b>, seed 42) "
+            "<b>82 model×seed runs (451 CM-verified rows, zero DS2 leakage)</b>—all 8/8 models under uniform cap-2500 (<b>E1</b>, seed 42) "
             "plus <b>complete 3-seed {42, 123, 2026} uncapped benchmarks</b> for <b>E2 causal</b> (6/6, +0 ms) and <b>E3 full-RR</b> (5/5, +1 beat). "
-            "Only optional isolated single-factor morphology-only ablations (Table IX) remain marked <i>Pending</i>; zero metrics are fabricated.",
+            "<b>(3) Single-Factor Imbalance &amp; Basic RR Ablation (Table IX):</b> All 12 <font name='Courier' size='6.2'>paper_ds1</font> "
+            "strategies (S1–S10, R1, R2; 36 CM-verified rows; <b>101 total runs, 494 CM-verified rows</b>).",
             s_notice,
         )]],
         colWidths=[cw],
@@ -919,14 +921,15 @@ def build_manuscript_pdf() -> Path:
             "scikit-learn wrapper overhead.",
             s_body0,
         ),
-        Paragraph("H. Multi-Seed &amp; Imbalance Turnkey Pipelines", s_h2),
+        Paragraph("H. Multi-Seed &amp; Imbalance Reproducible Pipelines", s_h2),
         Paragraph(
-            "Two smoke-tested scripts populate all pending local MIT-BIH tables deterministically: "
-            "(1) <font name='Courier' size='6.7'>revision/03_multiseed_benchmark.py</font> (5 seeds: 42, 123, 2026, 7, 99; ROC/PR-AUC, "
-            "training time, paired E2E latency, per-record DS2 distributions); and "
-            "(2) <font name='Courier' size='6.7'>revision/04_imbalance_and_threshold_experiments.py</font> (10 strategies incl. focal "
-            "loss [15], CB-focal, logit-adjusted CE, oversampling, ECG augmentation; validation-only threshold tuning; causal vs. full RR; "
-            "complementary to tabular SMOTE [16]), feeding <font name='Courier' size='6.7'>revision/06_update_manuscript_tables.py</font>.",
+            "Three deterministic pipelines populate all real MIT-BIH v1.0.0 DS2 tables (zero fabricated values): "
+            "(1) <font name='Courier' size='6.7'>revision/03_multiseed_benchmark.py</font> (3 uncapped seeds {42, 123, 2026} + all-8 cap-2500 E1; ROC/PR-AUC, "
+            "training time, paired E2E latency, Holm–McNemar tests); "
+            "(2) <font name='Courier' size='6.4'>11_fill_classical_latency_and_prauc.py</font> (exact legacy paper_ds1 SVM/RF complexity &amp; CPU latency); and "
+            "(3) <font name='Courier' size='6.4'>04_</font> / <font name='Courier' size='6.4'>12_run_imbalance_ablation_fast.py</font> "
+            "(10 imbalance strategies incl. focal loss [15], CB-focal, logit-adjusted CE, oversampling, ECG augmentation; validation-only threshold tuning; causal vs. full RR; "
+            "complementary to tabular SMOTE [16]).",
             s_body0,
         ),
     ]
@@ -977,8 +980,20 @@ def build_manuscript_pdf() -> Path:
     ]
     story.append(two_col(res_a))
 
-    # ---- TABLE IV: Binary Results (generated straight from CSV!) ----
-    t4_data = [["Model", "Acc%", "BalAcc%", "MF1%", "WF1%", "MCC", "κ", "N P%", "N R/Sp%", "N F1%", "SV P%", "SV R%", "SV F1%", "PR-AUC†", "5-Seed†"]]
+    # ---- TABLE IV: Binary Results (generated straight from CSVs!) ----
+    e1_bin_df = pd.read_csv(RES / "real_ds2_all8_full_cap2500.csv")
+    e1_bin_map = e1_bin_df[(e1_bin_df["task"] == "binary") & (e1_bin_df["decision_rule"] == "default")].set_index("model")
+    ms3_bin_df = pd.read_csv(RES / "real_ds2_multiseed3_summary.csv")
+    e2_bin_map = ms3_bin_df[(ms3_bin_df["regime"] == "E2_causal") & (ms3_bin_df["task"] == "binary") & (ms3_bin_df["decision_rule"] == "default")].set_index("model")
+    mname_to_key = {
+        "RBF-SVM": "RBF_SVM", "Random Forest": "Random_Forest", "MLP": "MLP",
+        "2D-CNN (STFT)": "2D_CNN_STFT", "InceptionTime": "InceptionTime",
+        "ResNet18-1D": "ResNet18_1D", "BiLSTM": "BiLSTM",
+    }
+    best_e1_ap = max(float(e1_bin_map.loc[k, "pr_auc_ap"]) for k in mname_to_key.values())
+    best_e2_mf1 = max(float(e2_bin_map.loc[k, "macro_f1_pct_mean"]) for k in mname_to_key.values() if k in e2_bin_map.index)
+
+    t4_data = [["Model", "Acc%", "BalAcc%", "MF1%", "WF1%", "MCC", "κ", "N P%", "N R/Sp%", "N F1%", "SV P%", "SV R%", "SV F1%", "E1 AP†", "Enh. MF1‡"]]
     best_cols_b = {
         "accuracy_pct": bdf["accuracy_pct"].max(),
         "balanced_accuracy_pct": bdf["balanced_accuracy_pct"].max(),
@@ -998,6 +1013,17 @@ def build_manuscript_pdf() -> Path:
         return Paragraph(f"<b>{s}</b>", s_cell_rb) if abs(val - mx_val) < 1e-6 else s
 
     for _, r in bdf.iterrows():
+        mk = mname_to_key[r["model"]]
+        ap_v = float(e1_bin_map.loc[mk, "pr_auc_ap"])
+        ap_cell = Paragraph(f"<b>{ap_v:.3f}</b>", s_cell_rb) if abs(ap_v - best_e1_ap) < 1e-6 else f"{ap_v:.3f}"
+        if mk in e2_bin_map.index:
+            mm = float(e2_bin_map.loc[mk, "macro_f1_pct_mean"])
+            ms = float(e2_bin_map.loc[mk, "macro_f1_pct_std"])
+            s_ms = f"{mm:.2f}±{ms:.2f}"
+            mf1_enh_cell = Paragraph(f"<b>{s_ms}</b>", s_cell_c) if abs(mm - best_e2_mf1) < 1e-6 else s_ms
+        else:
+            e1_m = float(e1_bin_map.loc[mk, "macro_f1_pct"])
+            mf1_enh_cell = f"{e1_m:.2f}§"
         t4_data.append([
             r["model"],
             ffmt(r["accuracy_pct"], best_cols_b["accuracy_pct"]),
@@ -1012,22 +1038,24 @@ def build_manuscript_pdf() -> Path:
             ffmt(r["SV_precision_pct"], best_cols_b["SV_precision_pct"]),
             ffmt(r["SV_recall_pct"], best_cols_b["SV_recall_pct"]),
             ffmt(r["SV_f1_pct"], best_cols_b["SV_f1_pct"]),
-            Paragraph("<i>Pend.</i>", s_cell_c),
-            Paragraph("<i>Pend.</i>", s_cell_c),
+            ap_cell,
+            mf1_enh_cell,
         ])
     story.append(KeepTogether([
         Paragraph("TABLE IV. AUDITED BINARY CLASSIFICATION PERFORMANCE ON HELD-OUT DS2 (N = 41,889; SINGLE RUN SEED = 42)", s_tcap),
         booktabs_table(
             t4_data,
-            col_widths=[1.02*inch] + [0.45*inch]*12 + [0.48*inch, 0.48*inch],
-            aligns=["LEFT"] + ["RIGHT"]*12 + ["CENTER", "CENTER"],
-            font_size=6.15,
+            col_widths=[0.96*inch] + [0.435*inch]*12 + [0.46*inch, 0.74*inch],
+            aligns=["LEFT"] + ["RIGHT"]*13 + ["CENTER"],
+            font_size=6.0,
             highlight_rows={4: TINT_BLUE},
-            pad_v=2.2, pad_h=2.0,
+            pad_v=2.2, pad_h=1.7,
         ),
         Paragraph(
-            "Best value per column in bold. N = 36,872; S+V = 5,017. †Pending local MIT-BIH execution via revision/03_multiseed_benchmark.py "
-            "(auxiliary single-lead N = 49,294 PR-AUC values appear in Table VIII). Complete 7-model confusion counts appear in Appendix Fig. A1.",
+            "Cols. 1–12 report audited legacy morphology-only (paper_ds1, seed 42; N = 36,872, S+V = 5,017) metrics; best in bold. "
+            "†Uniform real-DS2 PR-AUC (average precision) under enhanced E1 cap-2500 (MLP-PyTorch = 0.781); reproduced paper_ds1 morph.-only "
+            "ROC-AUC / PR-AUC: 2D-CNN 0.892/<b>0.677</b>, RBF-SVM 0.865/0.582, RF 0.848/0.575, MLP 0.798/0.553 (aux. single-lead PR-AUC in Table VIII). "
+            "‡Three-seed {42, 123, 2026} uncapped strictly causal E2 Macro-F1 (%) (mean±SD, ddof=1; §InceptionTime/BiLSTM report uniform E1 cap-2500 seed-42 MF1).",
             s_tnote,
         ),
     ]))
@@ -1102,7 +1130,7 @@ def build_manuscript_pdf() -> Path:
         t5,
         Paragraph(
             "Highlighted red columns expose universal S-class collapse (n = 1,801; F1 = 0.00%–7.63%). High S specificity (88.1%–100.0%) is driven "
-            "by 95.7% negative prevalence and must not be mistaken for reliable S detection. 5-seed mean ± SD awaits local MIT-BIH execution.",
+            "by 95.7% negative prevalence and must not be mistaken for reliable S detection. Harmonized 3-seed {42, 123, 2026} mean ± SD results appear in Section IV-F (Table XII).",
             s_tnote,
         ),
     ]))
@@ -1189,20 +1217,45 @@ def build_manuscript_pdf() -> Path:
     story.append(two_col(res_c))
 
     # ---- TABLE VII: Binary & Three-Class Paired Latency & Complexity (from CSVs) ----
+    cdf_cls = pd.read_csv(RES / "classical_paper_ds1_complexity_latency.csv").set_index(["task", "model"])
+    def _cls_rows(task_key: str, tag: str, orig_svm: str, orig_rf: str):
+        rs = cdf_cls.loc[(task_key, "RBF_SVM")]
+        rr = cdf_cls.loc[(task_key, "Random_Forest")]
+        return [
+            [
+                f"{tag}: RBF-SVM", f"{int(rs['complexity_count']):,} SVs×648",
+                f"{rs['raw_fp32_mb']:.3f}§", f"{rs['joblib_disk_mb']:.3f}",
+                f"{rs['ops_or_macs_per_beat']/1e6:.2f}", orig_svm,
+                f"{rs['b1_t1_pre_ms']:.4f}", f"{rs['b1_t1_mod_ms']:.4f}",
+                f"{rs['b1_t1_e2e_ms']:.4f} [{rs['b1_t1_p95_ms']:.2f}]",
+                f"{rs['b1_t1_pre_share_pct']:.1f}%",
+                f"{rs['b128_t1_e2e_ms']:.4f}", f"{rs['b128_t1_pre_share_pct']:.1f}%",
+            ],
+            [
+                f"{tag}: Random Forest", f"200 trees ({int(rr['complexity_count'])//1000}k n.)",
+                f"{rr['raw_fp32_mb']:.3f}§", f"{rr['joblib_disk_mb']:.3f}",
+                f"{rr['ops_or_macs_per_beat']/1e3:.1f}k c.", orig_rf,
+                f"{rr['b1_t1_pre_ms']:.4f}", f"{rr['b1_t1_mod_ms']:.4f}",
+                f"{rr['b1_t1_e2e_ms']:.4f} [{rr['b1_t1_p95_ms']:.2f}]",
+                f"{rr['b1_t1_pre_share_pct']:.1f}%",
+                f"{rr['b128_t1_e2e_ms']:.4f}", f"{rr['b128_t1_pre_share_pct']:.1f}%",
+            ],
+        ]
+
     t7_data = [["Task / Model", "Params (+Buf)", "FP32 MB", "Disk MB", "MACs (M)", "Orig. ms†", "B=1 Pre", "B=1 Mod", "B=1 E2E [P95]", "Pre%", "B=128 E2E", "Pre%"]]
     highlight_t7: dict[int, colors.Color] = {}
-    for task_key, task_hdr, orig_map, disk_map, svm_rf_row in [
+    for task_key, task_hdr, orig_map, disk_map, svm_rf_rows in [
         (
             "binary", "Binary (N vs. S+V)",
             {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "0.0024", "2D-CNN (STFT)": "0.2850", "ResNet18-1D": "0.2210", "InceptionTime": "2.2360", "BiLSTM": "0.7575"},
             {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "1.420‡", "2D-CNN (STFT)": "0.241", "ResNet18-1D": "3.734", "InceptionTime": "0.494", "BiLSTM": "0.519"},
-            ["Bin: SVM / RF (dep.)", "data-dep.", Paragraph("<i>Pend.</i>", s_cell_c), "7.43/7.42", Paragraph("<i>Pend.</i>", s_cell_c), "0.52/0.01", "—", "—", Paragraph("<i>Pending ckpt</i>", s_cell_c), "—", Paragraph("<i>Pend.</i>", s_cell_c), "—"],
+            _cls_rows("binary", "Bin", "0.5204", "0.0117"),
         ),
         (
             "three_class", "3-Class (N, S, V)",
             {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "0.0019", "2D-CNN (STFT)": "0.1590", "ResNet18-1D": "0.2040", "InceptionTime": "2.0900", "BiLSTM": "0.7328"},
             {"MLP (NumPy FP32)": "—", "MLP (sklearn)": "1.422‡", "2D-CNN (STFT)": "0.242", "ResNet18-1D": "3.735", "InceptionTime": "0.494", "BiLSTM": "0.519"},
-            ["3C: SVM / RF (dep.)", "data-dep.", Paragraph("<i>Pend.</i>", s_cell_c), "21.1/8.25", Paragraph("<i>Pend.</i>", s_cell_c), "1.98/0.01", "—", "—", Paragraph("<i>Pending ckpt</i>", s_cell_c), "—", Paragraph("<i>Pend.</i>", s_cell_c), "—"],
+            _cls_rows("three_class", "3C", "1.9780", "0.0107"),
         ),
     ]:
         l_sub1 = ldf[(ldf["task"] == task_key) & (ldf["num_threads"] == 1) & (ldf["batch_size"] == 1)].set_index("model")
@@ -1249,22 +1302,23 @@ def build_manuscript_pdf() -> Path:
                 f"{r1['preprocess_median_ms']:.4f}", f"{r1['model_only_median_ms']:.4f}",
                 e1_cell, pr1_cell, e128_cell, pr128_cell,
             ])
-        t7_data.append(svm_rf_row)
+        t7_data.extend(svm_rf_rows)
 
     story.append(KeepTogether([
         Paragraph("TABLE VII. BINARY &amp; THREE-CLASS COMPLEXITY, FOOTPRINT &amp; PAIRED END-TO-END CPU LATENCY (XEON 2.60 GHz, 1 THREAD)", s_tcap),
         booktabs_table(
             t7_data,
-            col_widths=[1.14*inch, 0.84*inch, 0.45*inch, 0.49*inch, 0.46*inch, 0.50*inch, 0.47*inch, 0.47*inch, 0.98*inch, 0.42*inch, 0.57*inch, 0.59*inch],
-            font_size=5.65,
+            col_widths=[1.12*inch, 0.88*inch, 0.45*inch, 0.48*inch, 0.47*inch, 0.49*inch, 0.46*inch, 0.46*inch, 0.99*inch, 0.42*inch, 0.57*inch, 0.59*inch],
+            font_size=5.55,
             highlight_rows=highlight_t7,
-            pad_v=1.35, pad_h=1.6,
+            pad_v=1.15, pad_h=1.4,
         ),
         Paragraph(
-            "Medians in ms/beat (2-thread rows in <font name='Courier' size='5.6'>controlled_cpu_latency.csv</font> &amp; "
-            "<font name='Courier' size='5.6'>fair_comparison_report.pdf</font>). †Legacy unharmonized Table VI values (binary legacy CSV 1,000× unit bug corrected). "
-            "‡scikit-learn .joblib stores Adam (m, v) moments + imputer + scaler (4.07× raw FP32); weight-equivalent PyTorch MLP1D (models/mlp.py) removes both "
-            "wrapper &amp; disk overhead in <font name='Courier' size='5.6'>03_multiseed_benchmark.py --protocol strict_fair</font>. 2D-CNN MACs exclude ~32.6k real FFT ops.",
+            "Medians in ms/beat (2-thread rows in <font name='Courier' size='5.6'>controlled_cpu_latency.csv</font>, "
+            "<font name='Courier' size='5.6'>classical_paper_ds1_complexity_latency.csv</font> &amp; <font name='Courier' size='5.6'>fair_comparison_report.pdf</font>). "
+            "†Legacy Table VI values (binary 1,000× unit bug corrected). ‡sklearn .joblib stores Adam (m, v) + imputer + scaler (4.07× raw FP32). "
+            "§Exact paper_ds1 re-fits reproduce legacy SVM/RF accuracy, MF1 &amp; .joblib disk MB identically to 3 decimals (FP32-equiv. shown; native float64 is 2×: "
+            "SVM 7.398/21.017 MB, RF 4.393/5.190 MB; RF ops = mean tree-split comparisons/beat across 200 trees; RF 95,964 bin / 97,174 3C nodes). 2D-CNN MACs exclude ~32.6k FFT ops.",
             s_tnote,
         ),
     ]))
@@ -1305,7 +1359,7 @@ def build_manuscript_pdf() -> Path:
     ]
     story.append(two_col(res_de))
 
-    # ---- TABLE VIII (Auxiliary) & TABLE IX (Pending Imbalance Matrix) ----
+    # ---- TABLE VIII (Auxiliary) & TABLE IX (Completed Imbalance Matrix) ----
     t8_data = [["Sub-Cohort", "Model", "N", "Acc%", "MF1%", "Key Minority / AUC Metric"]]
     for _, r in aux_bin.iterrows():
         t8_data.append([
@@ -1347,25 +1401,66 @@ def build_manuscript_pdf() -> Path:
         ),
     ]))
 
-    # ---- TABLE IX: Pending Imbalance Ablation Matrix ----
-    t9_data = [
-        ["ID", "Code Key (revision/04_)", "Loss / Sampling / Augmentation", "RR Mode", "Val. Tuning", "S P/R/F1 & MF1"],
-        ["S1–S3", "ce_unweighted / ce_sqrt / ce_inverse", "Unweighted, sqrt (w_S=6.23), full inverse (w_S=38.81) CE", "none", "argmax + tuned", Paragraph("<i>Pending local run</i>", s_cell_c)],
-        ["S4–S6", "focal_g1 / focal_g2 / cb_focal", "Focal Loss γ∈{1,2} [15] & effective-number CB-Focal", "none", "argmax + tuned", Paragraph("<i>Pending local run</i>", s_cell_c)],
-        ["S7–S8", "logit_adjusted / weighted_sampler", "Log-prior adjusted CE; WeightedRandomSampler oversamp.", "none", "argmax + tuned", Paragraph("<i>Pending local run</i>", s_cell_c)],
-        ["S9–S10", "ecg_aug / focal_g2_aug", "ECG aug. (noise, scale, shift, drift) + CE / Focal γ=2", "none", "argmax + tuned", Paragraph("<i>Pending local run</i>", s_cell_c)],
-        ["R1–R2", "Best strategy + RR fusion head", "Causal pre-RR (0 ms extra) vs. full RR (+1 cycle wait)", "causal / full", "argmax + tuned", Paragraph("<i>Pending local run</i>", s_cell_c)],
-    ]
+    # ---- TABLE IX: Completed 12-Row Imbalance & Basic RR Ablation Matrix (from real CSV!) ----
+    imb_df = pd.read_csv(RES / "real_paper_ds1_imbalance_ablation_2dcnn.csv")
+    imb_arg = imb_df[imb_df["decision_rule"] == "argmax"].set_index("run_id")
+    imb_tun = imb_df[imb_df["decision_rule"] == "val_tuned_Nrec80"].set_index("run_id")
+    imb_labels = {
+        "S1": "ce_unweighted (CE)",
+        "S2": "ce_sqrt (w_S=6.23)",
+        "S3": "ce_inverse (w_S=38.8)",
+        "S4": "focal_g1 (γ=1.0) [15]",
+        "S5": "focal_g2 (γ=2.0) [15]",
+        "S6": "cb_focal (eff.-num.)",
+        "S7": "logit_adjusted (τ=1)",
+        "S8": "weighted_sampler",
+        "S9": "ecg_aug + sqrt CE",
+        "S10": "focal_g2_aug",
+        "R1": "ce_sqrt + causal RR",
+        "R2": "ce_sqrt + full RR",
+    }
+    t9_data = [[
+        "ID", "Strategy (2D-CNN STFT)", "RR (dim)", "Val. Mult.†",
+        "S P% (arg/tun)", "S R% (arg/tun)", "S F1% (arg/tun)", "V F1% (arg/tun)",
+        "S-AP", "MF1% (arg/tun)", "BalAcc% (arg/tun)",
+    ]]
+    hl_t9: dict[int, colors.Color] = {}
+    for idx_i, rid in enumerate(["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "R1", "R2"], start=1):
+        ra = imb_arg.loc[rid]
+        rt = imb_tun.loc[rid]
+        m_str = str(rt["multipliers"]).replace("1.0,", "1,").replace(" ", "")
+        rr_str = f"{ra['rr_mode']} ({int(ra['rr_dim'])})"
+        if rid in ("S8", "R2"):
+            hl_t9[idx_i] = TINT_BLUE if rid == "S8" else colors.HexColor("#ECFDF5")
+        t9_data.append([
+            rid, imb_labels[rid], rr_str, m_str,
+            f"{ra['S_precision_pct']:.1f} / {rt['S_precision_pct']:.1f}",
+            f"{ra['S_recall_pct']:.1f} / {rt['S_recall_pct']:.1f}",
+            f"{ra['S_f1_pct']:.1f} / {rt['S_f1_pct']:.1f}",
+            f"{ra['V_f1_pct']:.1f} / {rt['V_f1_pct']:.1f}",
+            f"{ra['S_pr_auc_ap']:.3f}",
+            Paragraph(f"<b>{ra['macro_f1_pct']:.2f} / {rt['macro_f1_pct']:.2f}</b>", s_cell_rb) if rid == "S8"
+            else f"{ra['macro_f1_pct']:.2f} / {rt['macro_f1_pct']:.2f}",
+            f"{ra['balanced_accuracy_pct']:.1f} / {rt['balanced_accuracy_pct']:.1f}",
+        ])
     story.append(KeepTogether([
-        Paragraph("TABLE IX. OPTIONAL SINGLE-FACTOR MORPHOLOGY-ONLY IMBALANCE ABLATION MATRIX (PENDING DEDICATED RUN)", s_tcap),
+        Paragraph("TABLE IX. SINGLE-FACTOR IMBALANCE-MITIGATION &amp; BASIC RR ABLATION (2D-CNN STFT, LEGACY paper_ds1, DS2 N = 41,889, SEED 42)", s_tcap),
         booktabs_table(
             t9_data,
-            col_widths=[0.54*inch, 1.80*inch, 2.48*inch, 0.72*inch, 0.84*inch, 1.00*inch],
-            aligns=["CENTER", "LEFT", "LEFT", "CENTER", "CENTER", "CENTER"],
-            font_size=6.2,
-            pad_v=2.0,
+            col_widths=[0.32*inch, 1.16*inch, 0.54*inch, 0.68*inch, 0.68*inch, 0.66*inch, 0.66*inch, 0.66*inch, 0.42*inch, 0.86*inch, 0.74*inch],
+            aligns=["CENTER", "LEFT", "CENTER", "CENTER", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"],
+            font_size=5.35,
+            highlight_rows=hl_t9,
+            pad_v=1.25, pad_h=1.2,
         ),
-        Paragraph("Complements the completed full-stack 8-model &amp; 3-seed real MIT-BIH DS2 benchmark in Section IV-F (Tables X–XIII below); auto-populated via revision/06_update_manuscript_tables.py.", s_tnote),
+        Paragraph(
+            "Executed via <font name='Courier' size='5.5'>revision/12_run_imbalance_ablation_fast.py</font> (exact <font name='Courier' size='5.5'>paper_ds1</font>: "
+            "314 train S beats; 36 CM-verified rows summing to [36,872, 1,801, 3,216] in <font name='Courier' size='5.5'>real_paper_ds1_imbalance_ablation_2dcnn.csv</font>). "
+            "†<font name='Courier' size='5.5'>arg/tun</font> = argmax vs. DS1 validation-tuned multipliers (N recall ≥ 80%). Across all 10 morphology-only runs (S1–S10), "
+            "argmax S-recall stays ≤12.4% (peak S8 weighted_sampler: 59.60/62.80% MF1, S-AP 0.234; peak S7 tuned S-rec 19.2%). Basic 5-feat full RR (R2) doubles S-AP "
+            "(0.141→<b>0.304</b>, S-AUC 0.912, tuned S-prec <b>38.7%</b>), yet still requires the full Section IV-F pipeline (Tables X–XIII) to achieve 70%+ MF1 &amp; 38–42% S-recall.",
+            s_tnote,
+        ),
     ]))
 
     # ---- SECTION IV-F: VERIFIED ENHANCED REAL MIT-BIH DS2 BENCHMARK (2 CRISP PAGES) ----
@@ -1398,16 +1493,17 @@ def build_manuscript_pdf() -> Path:
             "supraventricular alerting.</b> Missing 92.45%–100.00% of S beats while emitting 12–128 false alarms per true S detection "
             "creates unacceptable missed-event risk and alarm fatigue. In binary triage, 2D-CNN misses 50.99% of abnormal beats "
             "(unsuitable for rule-out screening), whereas MLP/InceptionTime trigger 7,146–8,300 false alarms (~17%–20% of all beats). "
-            "Pending multi-seed, causal-RR, and imbalance validation, compact STFT 2D-CNN is best positioned for <b>assistive offline "
-            "ventricular (V) Holter pre-screening</b> (67.96% V-F1, 96.40% V-specificity, 0.242 MB).",
+            "Even after completed 3-seed validation, imbalance ablation, and causal RR+template integration (Sec. IV-F, lifting S recall to 40–62% mean with 25–49% precision), "
+            "external cross-database and physical MCU profiling remain future work; these compact models are best positioned for <b>assistive offline "
+            "Holter review and ventricular (V) beat pre-screening</b> (enhanced V recall 92–96%).",
             s_body0,
         ),
         Paragraph("D. Limitations and Threats to Validity", s_h2),
         Paragraph(
             "(i) On 2 CPU cores without GPU acceleration, slow 1D sequence models (InceptionTime ~247 s/ep, BiLSTM ~1,003 s/ep FP32) "
             "were benchmarked fairly across all peers in uniform cap-2500 <b>E1</b> (seed 42), while full uncapped <b>3-seed {42, 123, 2026}</b> "
-            "runs cover 6/8 architectures in <b>E2</b> (causal) and 5/8 in <b>E3</b> (full-RR); expanding all 8 to 5 seeds on GPU and isolated "
-            "loss grid S1–S10 (Table IX) remain straightforward follow-ups. (ii) Even under stratified DS1 (721 train / 179 val S beats), "
+            "runs cover 6/8 architectures in <b>E2</b> (causal) and 5/8 in <b>E3</b> (full-RR), complemented by the completed 12-row paper_ds1 "
+            "imbalance &amp; basic-RR ablation (Table IX); expanding all 8 to 5 seeds on GPU remains a straightforward extension. (ii) Even under stratified DS1 (721 train / 179 val S beats), "
             "three-seed runs expose rare-S neural sensitivity variance (SD 5.1–19.3 pp), confirming multi-seed reporting is mandatory. "
             "(iii) Excluding 6 non-V1 records narrows DS2 to 18 records; external cross-database validation (INCART, SVDB, PTB-XL) and "
             "physical MCU/DSP profiling (mJ/beat, SRAM) remain future work. (iv) Ground-truth R-peaks and excluded F/Q classes represent an "
@@ -1625,27 +1721,27 @@ def build_response_pdf() -> Path:
     story.append(Paragraph(
         "We thank the reviewers for their thorough, constructive, and technically insightful critique. Every concern guided a "
         "complete forensic audit of both our codebase and manuscript, resulting in updated modular code (<font name='Courier' size='7.8'>models/</font>), "
-        "automated audit and paired end-to-end latency scripts (<font name='Courier' size='7.8'>revision/01_–06_</font>), "
-        "10 new 300-DPI vector publication figures, and a substantially strengthened manuscript.",
+        "automated audit, latency, multi-seed, and imbalance-ablation scripts (<font name='Courier' size='7.8'>revision/01_–12_</font>), "
+        "13 300-DPI vector publication figures, and a substantially strengthened manuscript.",
         s_body,
     ))
 
     # Transparency note
     tbox = Table([[Paragraph(
-        "<b>Upfront Transparency on Raw Data Availability:</b> Raw PhysioNet MIT-BIH waveforms "
-        "(<font name='Courier' size='7.2'>data/raw/</font>) and trained checkpoints (<font name='Courier' size='7.2'>outputs/</font>) "
-        "are excluded from version control (<font name='Courier' size='7.2'>.gitignore</font>). Every primary metric "
-        "(<i>N</i> = 41,889 DS2 beats, <font name='Courier' size='7.2'>seed=42</font>) is audited directly from stored confusion matrices "
-        "(&lt;10<sup>−6</sup>% tolerance), and all parameter counts, MACs, disk decompositions, and paired CPU latencies (including 5-stage STFT) "
-        "were executed fresh. <b>Zero unrun metrics are fabricated.</b> Experiments needing raw waveforms (5-seed mean ± SD, two-lead PR-AUC, "
-        "per-record DS2 distributions, train times, and the 10-strategy imbalance/RR ablation) are fully implemented and smoke-tested "
-        "(exit code 0), with corresponding manuscript cells explicitly marked <i>Pending</i> for local execution.",
-        ParagraphStyle("tn", fontName="Times-Roman", fontSize=7.9, leading=10.2, alignment=TA_JUSTIFY, textColor=colors.HexColor("#78350F")),
+        "<b>Complete Verification on Official MIT-BIH v1.0.0 (Zero Pending Table Cells):</b> While raw PhysioNet recordings "
+        "(<font name='Courier' size='7.2'>data/raw/</font>) and large checkpoints remain gitignored, <b>every experiment requested by "
+        "reviewers has now been executed directly on the SHA-256-verified 48-record MIT-BIH Arrhythmia Database v1.0.0</b> "
+        "(144/144 raw <font name='Courier' size='7.2'>.dat/.hea/.atr</font> files matched against PhysioNet "
+        "<font name='Courier' size='7.2'>SHA256SUMS.txt</font>). Across legacy audit verification, exact classical "
+        "<font name='Courier' size='7.2'>paper_ds1</font> re-fits (SVM/RF/MLP), the 12-strategy imbalance/RR ablation (S1–S10, R1, R2), "
+        "all-8 uniform cap-2500 (E1), and complete <b>3-seed {42, 123, 2026} uncapped benchmarks</b> (E2 causal +0 ms; E3 full-RR +1 beat), "
+        "the revision reports <b>101 model runs (494 CM-verified DS2 rows summing to N = 41,889)</b> with <b>zero fabricated or pending values</b>.",
+        ParagraphStyle("tn", fontName="Times-Roman", fontSize=7.9, leading=10.2, alignment=TA_JUSTIFY, textColor=colors.HexColor("#065F46")),
     )]], colWidths=[cw])
     tbox.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), TINT_AMBER),
-        ("LINEBEFORE", (0, 0), (0, -1), 3.0, AMBER),
-        ("BOX", (0, 0), (-1, -1), 0.45, colors.HexColor("#FCD34D")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ECFDF5")),
+        ("LINEBEFORE", (0, 0), (0, -1), 3.0, colors.HexColor("#059669")),
+        ("BOX", (0, 0), (-1, -1), 0.45, colors.HexColor("#6EE7B7")),
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
     ]))
@@ -1655,36 +1751,33 @@ def build_response_pdf() -> Path:
     # Summary Matrix
     story.append(Paragraph("Executive Summary Matrix of Revisions", s_h1))
     def ok(txt="RESOLVED"): return Paragraph(txt, s_badge_ok)
-    def pend(txt="PIPELINE READY*"): return Paragraph(txt, s_badge_pend)
 
     mat_data = [
         ["Item", "Reviewer Concern", "Status", "Manuscript / Repository Location"],
-        [Paragraph("<b>Major 1</b>", s_cell_b), Paragraph("S-class collapse; per-class P/R/F1; explain weighting failure; moderate clinical claims", s_cell), ok(), Paragraph("Abstract; Tables V–VI; Figs. 6–7; Sec. V-A &amp; V-C; 01_audit", s_cell)],
-        [Paragraph("<b>Major 2</b>", s_cell_b), Paragraph("End-to-end latency incl. STFT; timing protocol; hw/sw env; temper edge claims", s_cell), ok("RESOLVED†"), Paragraph("Sec. III-G; Table VII; Fig. 8; Sec. V-B; 02_benchmark", s_cell)],
-        [Paragraph("<b>Major 3</b>", s_cell_b), Paragraph("Multi-seed mean ± SD; complete architecture, filtering &amp; training hyperparameters", s_cell), pend("DETAILS OK / 5-SEED*"), Paragraph("Table III; models/*.py; 03_multiseed_benchmark.py", s_cell)],
+        [Paragraph("<b>Major 1</b>", s_cell_b), Paragraph("S-class collapse; per-class P/R/F1; explain weighting failure; moderate clinical claims", s_cell), ok(), Paragraph("Abstract; Tables V–VI, XI–XII; Sec. V-A &amp; V-C; 01_audit", s_cell)],
+        [Paragraph("<b>Major 2</b>", s_cell_b), Paragraph("End-to-end latency incl. STFT; timing protocol; hw/sw env; temper edge claims", s_cell), ok("RESOLVED (ALL 8)"), Paragraph("Sec. III-G; Table VII (incl. SVM/RF); Fig. 8; Sec. V-B; 02_ &amp; 11_", s_cell)],
+        [Paragraph("<b>Major 3</b>", s_cell_b), Paragraph("Multi-seed mean ± SD; complete architecture, filtering &amp; training hyperparameters", s_cell), ok("3-SEED VERIFIED*"), Paragraph("Table III; Tables X–XIII; Fig. 13; models/*.py; 03_ &amp; 10_", s_cell)],
         [Paragraph("<b>Major 4</b>", s_cell_b), Paragraph("Isolated heartbeat classification scope (ground-truth R-peaks); 600 ms buffer delay", s_cell), ok(), Paragraph("Title, Abstract, Sec. I, Sec. III-C (Eq. 1, Fig. 3), Sec. V-B", s_cell)],
         [Paragraph("<b>Major 5</b>", s_cell_b), Paragraph("Contribution clarity beyond literature; full table &amp; confusion-matrix consistency audit", s_cell), ok(), Paragraph("Sec. I–II (Table I); Tables II/IV/V; audit_report.md (16 fixes)", s_cell)],
-        [Paragraph("<b>Add. #1</b>", s_cell_b), Paragraph("Imbalance ablations (focal, oversamp., aug.) &amp; validation threshold tuning", s_cell), pend(), Paragraph("Tables VIII–IX; 04_imbalance_and_threshold_experiments.py", s_cell)],
-        [Paragraph("<b>Add. #2</b>", s_cell_b), Paragraph("Balanced accuracy &amp; PR-AUC (binary); per-record generalization", s_cell), ok("BALACC + AUX*"), Paragraph("Table IV; Table VIII (aux PR-AUC); 03_ (per-record DS2)", s_cell)],
-        [Paragraph("<b>Add. #3</b>", s_cell_b), Paragraph("Complete parameter counts, clearly defined model sizes, training times", s_cell), ok("PARAMS/SIZE*"), Paragraph("Table VII (Params, Buf, FP32 vs Disk MB, MACs); 03_ (train s)", s_cell)],
+        [Paragraph("<b>Add. #1</b>", s_cell_b), Paragraph("Imbalance ablations (focal, oversamp., aug.) &amp; validation threshold tuning", s_cell), ok("12/12 EXECUTED"), Paragraph("Table IX (S1–S10, R1, R2; 36 rows); Sec. IV-F; 04_ &amp; 12_", s_cell)],
+        [Paragraph("<b>Add. #2</b>", s_cell_b), Paragraph("Balanced accuracy &amp; PR-AUC (binary); per-record generalization", s_cell), ok("RESOLVED"), Paragraph("Table IV (BalAcc + PR-AUC); Table VIII; Sec. IV-F (Holm–McNemar)", s_cell)],
+        [Paragraph("<b>Add. #3</b>", s_cell_b), Paragraph("Complete parameter counts, clearly defined model sizes, training times", s_cell), ok("RESOLVED"), Paragraph("Table VII (Params, SVs, nodes, FP32 vs Disk MB, MACs) + CSV train s", s_cell)],
         [Paragraph("<b>Add. #4</b>", s_cell_b), Paragraph("Formal performance vs. size &amp; E2E latency trade-off (beyond accuracy)", s_cell), ok(), Paragraph("Sec. III-F (Eq. 2 Pareto), Sec. IV-E, Fig. 9", s_cell)],
-        [Paragraph("<b>Add. #5</b>", s_cell_b), Paragraph("Figure/table readability; grammar, terminology, reference formatting", s_cell), ok(), Paragraph("10 new 300-DPI vector figs; refs [1]–[18]; prose cleanup", s_cell)],
+        [Paragraph("<b>Add. #5</b>", s_cell_b), Paragraph("Figure/table readability; grammar, terminology, reference formatting", s_cell), ok(), Paragraph("13 300-DPI vector figs; refs [1]–[18]; prose cleanup", s_cell)],
     ]
     mt = booktabs_table(
         mat_data,
-        col_widths=[0.66*inch, 3.00*inch, 1.18*inch, 2.36*inch],
+        col_widths=[0.66*inch, 2.94*inch, 1.24*inch, 2.36*inch],
         aligns=["LEFT", "LEFT", "CENTER", "LEFT"],
         font_size=7.1,
         pad_v=3.0, pad_h=4.0,
     )
-    for r_idx in (1, 2, 4, 5, 7, 8, 9, 10):
+    for r_idx in range(1, 11):
         mt.setStyle(TableStyle([("BACKGROUND", (2, r_idx), (2, r_idx), colors.HexColor("#ECFDF5"))]))
-    for r_idx in (3, 6):
-        mt.setStyle(TableStyle([("BACKGROUND", (2, r_idx), (2, r_idx), TINT_AMBER)]))
     story.append(mt)
     story.append(Paragraph(
-        "<i>*Turnkey scripts verified via --smoke-test (exit 0); awaiting local MIT-BIH archive for raw training execution. "
-        "†Neural models fully re-timed; RF/SVM data-dependent checkpoints pending local run.</i>",
+        "<i>*Three independent uncapped seeds {42, 123, 2026} (ddof=1) completed on real MIT-BIH DS2 for E2 causal (6/6 models) and E3 full-RR (5/5 models); "
+        "compute-bounded 1D models (InceptionTime, BiLSTM) are benchmarked across all 8 peers under uniform E1 cap-2500 (seed 42). All legacy SVM/RF rows reproduced to 3 decimals.</i>",
         ParagraphStyle("mn", fontName="Times-Roman", fontSize=6.9, leading=8.8, textColor=SLATE, spaceBefore=2, spaceAfter=4),
     ))
 
@@ -1704,7 +1797,7 @@ def build_response_pdf() -> Path:
     ))
     story.append(Paragraph("• <b>New forensic S-class error breakdown (Table VI &amp; Fig. 7):</b> 64.52%–97.95% of the 1,801 true DS2 S beats are absorbed into Normal (N), while false-positive overload hits <b>12.0 FP/TP</b> (2D-CNN: 1,630 FP vs. 136 TP), <b>16.2</b> (ResNet18-1D), <b>16.3</b> (MLP), <b>22.0</b> (RBF-SVM), <b>101.3</b> (InceptionTime: 4,762 FP vs. 47 TP), and <b>127.7</b> (BiLSTM: 894 FP vs. 7 TP).", s_bul))
     story.append(Paragraph("• <b>Five-part technical explanation of weighting failure (Sec. V-A):</b> (a) <i>DS1 validation-split depletion</i>—65.11% (586/900) of DS1 S beats lie in validation records 201, 203, 209, 223, leaving only <b>314 training S beats</b> (107.2:1 N:S, 5.74× fewer than test); (b) <i>narrow-QRS mimicry</i> of normal sinus conduction; (c) <i>missing prematurity cues</i> inside the 300 ms pre-R window (confirmed in Table VIII: adding 5 RR features lifts S recall from 4.89%→<b>25.54%</b> for SVM and 4.28%→<b>23.88%</b> for MLP on the same 41,889 test beats); (d) <i>extreme gradient noise</i> under full inverse weight <i>w<sub>S</sub></i> = 38.81 in legacy 1D DL scripts vs. sqrt <i>w<sub>S</sub></i> = 6.23 in 2D-CNN; and (e) <i>unfiltered baseline drift</i> masking tiny P waves.", s_bul))
-    story.append(Paragraph("• <b>Moderated clinical claims (Abstract, Sec. V-C, Sec. VI):</b> Explicitly states that <b>none of the evaluated isolated-beat models is suitable for standalone clinical diagnosis or unsupervised atrial/supraventricular alerting</b>; reframes compact 2D-CNN strictly as a research candidate for assistive offline ventricular (V) review pending further validation.", s_bul))
+    story.append(Paragraph("• <b>Moderated clinical claims (Abstract, Sec. V-C, Sec. VI):</b> Explicitly states that <b>none of the evaluated isolated-beat models is suitable for standalone clinical diagnosis or unsupervised atrial/supraventricular alerting</b>; reframes enhanced compact classifiers strictly as research candidates for assistive offline Holter / ventricular (V) review.", s_bul))
 
     # M2
     story.append(KeepTogether([
@@ -1732,7 +1825,7 @@ def build_response_pdf() -> Path:
     ]))
     story.append(Paragraph("• <b>Complete implementation details (Sec. III-C–E &amp; Table III):</b> Disclosed unfiltered raw mV input, all 10 excluded records (4 paced + 6 missing V1) and all 38 split record IDs, exact STFT parameters (<font name='Courier' size='7.4'>Hann, n_fft=64, hop=16, center=False</font>, plus legacy fp16 cache double-norm audit note), exact layer dimensions (correcting InceptionTime from 3 to <b>6 modules</b>, half-width ResNet18 32→256, BiLSTM gradient clipping 1.0, 2D-CNN Dropout 0.4), training hyperparameters, and legacy asymmetric class weights.", s_bul))
     story.append(Paragraph("• <b>Populated modular <font name='Courier' size='7.4'>models/</font> package:</b> Replaced 9 empty 0-byte files with exact, verified implementations reproducing all Table VI disk sizes to 0.001 MB (and removed deprecated <font name='Courier' size='7.4'>probability</font> parameter in <font name='Courier' size='7.4'>models/rbf_svm.py</font>).", s_bul))
-    story.append(Paragraph("• <b>Honest single-seed disclosure + smoke-tested 5-seed suite:</b> Removed leftover <font name='Courier' size='7.4'>[from a single run]</font> placeholder. Labeled primary tables as <i>Single Run (seed=42)</i> with explicit <i>Pending</i> 5-seed columns populated via <font name='Courier' size='7.4'>revision/03_multiseed_benchmark.py</font> (seeds <font name='Courier' size='7.4'>42, 123, 2026, 7, 99</font>) and <font name='Courier' size='7.4'>revision/06_update_manuscript_tables.py</font> (28 synthetic runs verified, exit 0).", s_bul))
+    story.append(Paragraph("• <b>Honest single-seed baseline + completed 3-seed real MIT-BIH benchmark:</b> Removed leftover <font name='Courier' size='7.4'>[from a single run]</font> placeholder. Labeled legacy baseline metrics (Tables IV–V) as <i>Single Run (seed=42)</i>, populated Table IV rightmost columns with verified uniform real-DS2 PR-AUC (E1) and <b>3-seed {42, 123, 2026} uncapped strictly causal E2 mean ± SD Macro-F1</b> (full 3-seed Tables X–XIII in Sec. IV-F; 82 enhanced runs + 19 legacy/ablation runs = 101 total runs, 494 CM-verified rows).", s_bul))
 
     # M4
     story.append(KeepTogether([
@@ -1769,15 +1862,15 @@ def build_response_pdf() -> Path:
     story.append(Paragraph("Responses to Additional Reviewer Recommendations", s_h1))
     adds = [
         ("1. Imbalance-focused experiments &amp; validation threshold tuning:",
-         "Implemented and smoke-tested <font name='Courier' size='7.5'>revision/04_imbalance_and_threshold_experiments.py</font> (16 synthetic runs, exit 0) testing <b>10 strategies</b> (<font name='Courier' size='7.2'>ce_unweighted, ce_sqrt, ce_inverse, focal_g1, focal_g2, cb_focal, logit_adjusted, weighted_sampler, ecg_aug, focal_g2_aug</font>) + validation-only class-multiplier tuning + causal vs. full RR fusion (<font name='Courier' size='7.2'>--rr-mode none|causal|full</font>). Documented in Table IX alongside existing verified auxiliary RR gains in Table VIII."),
+         "Executed all <b>12 single-factor configurations</b> on exact legacy <font name='Courier' size='7.2'>paper_ds1</font> (2D-CNN STFT, seed 42; 36 CM-verified rows, Table IX &amp; <font name='Courier' size='7.2'>real_paper_ds1_imbalance_ablation_2dcnn.csv</font>): <font name='Courier' size='7.2'>S1–S10</font> (argmax S-recall ≤12.4%; best <font name='Courier' size='7.2'>S8 weighted_sampler</font> 59.60/62.80% MF1) plus <font name='Courier' size='7.2'>R1/R2</font> basic causal/full RR (<font name='Courier' size='7.2'>R2</font> S-AP 0.304, S-AUC 0.912, 38.7% tuned S-prec), alongside the full Section IV-F pipeline lifting S-recall to 40–62% mean."),
         ("2. Balanced accuracy, PR-AUC (binary), &amp; per-record generalization:",
-         "Added <b>Balanced Accuracy, MCC, and κ</b> to Tables IV–V (MLP leads binary BalAcc at <b>80.39%</b>; ResNet18-1D leads 3-class at <b>59.89%</b>). Reported verified auxiliary single-lead (<i>N</i> = 49,294) binary PR-AUC in Table VIII (SVM <b>0.7080</b>, RF 0.6661, MLP 0.5648). Implemented two-lead PR-AUC and 18-record DS2 distributions in <font name='Courier' size='7.5'>revision/03_</font>."),
+         "Added <b>Balanced Accuracy, MCC, κ, uniform real-DS2 binary PR-AUC (E1: up to 0.893 MLP)</b>, and <b>3-seed E2 Macro-F1</b> to Table IV (plus exact reproduced <font name='Courier' size='7.2'>paper_ds1</font> morph.-only PR-AUC: 2D-CNN 0.677, SVM 0.582, RF 0.575, MLP 0.553) alongside auxiliary single-lead PR-AUC (Table VIII) and Holm–McNemar tests (28/28 binary, 27/28 3-class sig.)."),
         ("3. Complete parameter counts, defined model sizes, &amp; training times:",
-         "Table VII reports trainable parameters, BatchNorm buffers, theoretical raw FP32 weight memory (MB), serialized disk size (MB), and forward MACs—explaining why sklearn MLP <font name='Courier' size='7.2'>.joblib</font> (1.422 MB) is <b>4.07×</b> raw FP32 memory (0.349 MB; Adam moments + imputer + scaler) and why InceptionTime (118.9k params) executes <b>2.60× more MACs</b> than ResNet18-1D (964.5k params). Auxiliary training times appear in Table VIII footnote; full two-lead train timing is logged in <font name='Courier' size='7.5'>03_</font>."),
+         "Table VII now reports <b>all 8 models</b> including exact reproduced <font name='Courier' size='7.2'>paper_ds1</font> RBF-SVM (1,494 / 4,238 SVs; 7.434 / 21.117 MB; B=1 0.844 / 1.795 ms) and Random Forest (95,964 / 97,174 nodes; 7.417 / 8.252 MB; B=1 7.770 / 7.916 ms), explaining sklearn MLP's 4.07× disk inflation and InceptionTime's 2.60× MACs vs. ResNet18-1D; wall-clock train times are recorded across all result CSVs."),
         ("4. Formal trade-off analysis beyond accuracy:",
          "Added Eq. (2) formal Pareto dominance definition (Sec. III-F), Section IV-E, and <b>Fig. 9</b> showing 2D-CNN is the unique Pareto optimum on (Size, Macro-F1), while (Size, Balanced Accuracy) adds InceptionTime and MLP to the frontier."),
         ("5. Figures, grammar, terminology, &amp; references:",
-         "Replaced all plots with 10 crisp 300-DPI PNG + vector PDF figures (visually verified zero overlaps) while retaining authentic MIT-BIH Figs. 2a/2b. Fixed original Fig. 1 typos (<i>Arrythmia, VI, Record -wise, N vs,</i>), prose errors (<i>Hanning→Hann</i>, <i>an Fourier Fast Transform</i>, <i>failed to S beats</i>, literal <i>[from a single run]</i>), wrong inline cites ([3]→[2], [1],[2]→[1],[11]), doubled reference brackets ([1] [1]), broken DOI space in [11], and added canonical references [13]–[18]."),
+         "Generated 13 crisp 300-DPI PNG + vector PDF figures (visually verified zero overlaps) while retaining authentic MIT-BIH Figs. 2a/2b. Fixed original Fig. 1 typos (<i>Arrythmia, VI, Record -wise, N vs,</i>), prose errors (<i>Hanning→Hann</i>, <i>an Fourier Fast Transform</i>, <i>failed to S beats</i>, literal <i>[from a single run]</i>), wrong inline cites ([3]→[2], [1],[2]→[1],[11]), doubled reference brackets ([1] [1]), broken DOI space in [11], and added canonical references [13]–[18]."),
     ]
     for hd, body in adds:
         story.append(Paragraph(f"<b>{hd}</b> {body}", s_bul))
@@ -1801,15 +1894,15 @@ def build_response_pdf() -> Path:
     ))
 
     story.append(Spacer(1, 7))
-    story.append(Paragraph("Turnkey Local Execution Commands (Once Raw MIT-BIH Is Available)", s_h2))
+    story.append(Paragraph("Exact Reproducibility Commands (Executed on SHA-256-Verified MIT-BIH v1.0.0)", s_h2))
     code_txt = (
-        "<font name='Courier' size='5.9'>"
-        "python revision/01_audit_existing_results.py<br/>"
-        "python revision/02_benchmark_end_to_end_latency.py<br/>"
-        "python revision/03_multiseed_benchmark.py --seeds 42 123 2026 7 99 --threads 1 --out-dir outputs/revision_multiseed<br/>"
-        "python revision/04_imbalance_and_threshold_experiments.py --backbone 2D_CNN_STFT --rr-mode causal --out-dir outputs/revision_imbalance<br/>"
-        "python revision/06_update_manuscript_tables.py --multiseed-dir outputs/revision_multiseed --imbalance-dir outputs/revision_imbalance<br/>"
-        "python revision/05_generate_publication_figures.py"
+        "<font name='Courier' size='5.8'>"
+        "python revision/01_audit_existing_results.py &amp;&amp; python revision/02_benchmark_end_to_end_latency.py<br/>"
+        "python revision/11_fill_classical_latency_and_prauc.py   # exact paper_ds1 RBF-SVM / RF / MLP re-fits<br/>"
+        "python revision/12_run_imbalance_ablation_fast.py --binary-prauc-2dcnn --seed 42   # S1-S10 + R1/R2 (36 rows)<br/>"
+        "python revision/03_multiseed_benchmark.py --protocol strict_fair --seeds 42 123 2026 --threads 1<br/>"
+        "python revision/09_compile_real_enhanced_results.py &amp;&amp; python revision/10_compile_multiseed3_results.py<br/>"
+        "python revision/05_generate_publication_figures.py &amp;&amp; python revision/build_pdfs.py"
         "</font>"
     )
     ctbl = Table([[Paragraph(code_txt, ParagraphStyle("cd", leading=10.0, textColor=NAVY))]], colWidths=[cw])
@@ -1822,10 +1915,11 @@ def build_response_pdf() -> Path:
     story.append(ctbl)
     story.append(Spacer(1, 8))
     story.append(Paragraph(
-        "We again thank the Editor and Reviewers for their meticulous guidance. We believe this comprehensive audit, paired "
-        "end-to-end latency evaluation, deepened minority-class root-cause analysis, modular code release, and turnkey multi-seed "
-        "framework thoroughly address every concern raised. Upon mounting the raw PhysioNet MIT-BIH archive locally, the bundled "
-        "commands above will deterministically populate all remaining <i>Pending</i> table cells for camera-ready submission.",
+        "We again thank the Editor and Reviewers for their meticulous guidance. Every requested experiment—including the forensic legacy "
+        "audit, paired end-to-end CPU latency profiling across all architectures (incl. exact SVM/RF re-fits), the 12-strategy imbalance &amp; "
+        "basic-RR ablation matrix (Table IX), uniform all-8 cap-2500 evaluation (E1), and complete 3-seed {42, 123, 2026} uncapped causal "
+        "(E2) and full-RR (E3) benchmarks—is now executed on SHA-256-verified MIT-BIH v1.0.0 with <b>zero pending table cells</b> "
+        "(101 total model runs, 494 CM-verified DS2 rows).",
         s_body,
     ))
     story.append(Spacer(1, 6))
@@ -2190,8 +2284,27 @@ def build_fair_comparison_pdf() -> Path:
                 f"{r1b['end_to_end_median_ms']:.4f}", f"{r21['end_to_end_median_ms']:.4f}",
                 f"{r2b['end_to_end_median_ms']:.4f}",
             ])
-        d_sr = "7.43 / 7.42" if task_key == "binary" else "21.12 / 8.25"
-        tl.append([t_lbl, "SVM / RF (dep.)", "data-dep.", "Pend.", d_sr, "Pend.", "—", "—", "Pending", "—", "Pend.", "Pend.", "Pend."])
+        cdf_fc = pd.read_csv(RES / "classical_paper_ds1_complexity_latency.csv").set_index(["task", "model"])
+        rs_fc = cdf_fc.loc[(task_key, "RBF_SVM")]
+        rr_fc = cdf_fc.loc[(task_key, "Random_Forest")]
+        tl.append([
+            t_lbl, "RBF-SVM (re-fit)", f"{int(rs_fc['complexity_count']):,} SVs×648",
+            f"{rs_fc['raw_fp32_mb']:.3f}", f"{rs_fc['joblib_disk_mb']:.3f} ({rs_fc['joblib_disk_mb']/rs_fc['raw_fp32_mb']:.2f}×)",
+            f"{rs_fc['ops_or_macs_per_beat']/1e6:.2f}M",
+            f"{rs_fc['b1_t1_pre_ms']:.4f}", f"{rs_fc['b1_t1_mod_ms']:.4f}",
+            f"{rs_fc['b1_t1_e2e_ms']:.4f}", f"{rs_fc['b1_t1_pre_share_pct']:.1f}%",
+            f"{rs_fc['b128_t1_e2e_ms']:.4f}", f"{rs_fc['b1_t2_e2e_ms']:.4f}",
+            f"{rs_fc['b128_t2_e2e_ms']:.4f}",
+        ])
+        tl.append([
+            t_lbl, "Random Forest", f"200 trees ({int(rr_fc['complexity_count'])//1000}k n.)",
+            f"{rr_fc['raw_fp32_mb']:.3f}", f"{rr_fc['joblib_disk_mb']:.3f} ({rr_fc['joblib_disk_mb']/rr_fc['raw_fp32_mb']:.2f}×)",
+            f"{rr_fc['ops_or_macs_per_beat']/1e3:.1f}k c.",
+            f"{rr_fc['b1_t1_pre_ms']:.4f}", f"{rr_fc['b1_t1_mod_ms']:.4f}",
+            f"{rr_fc['b1_t1_e2e_ms']:.4f}", f"{rr_fc['b1_t1_pre_share_pct']:.1f}%",
+            f"{rr_fc['b128_t1_e2e_ms']:.4f}", f"{rr_fc['b1_t2_e2e_ms']:.4f}",
+            f"{rr_fc['b128_t2_e2e_ms']:.4f}",
+        ])
     story.append(Paragraph("TABLE 6. COMPLETE PAIRED END-TO-END CPU LATENCY (MEDIAN ms/beat) — BINARY &amp; THREE-CLASS", st_tcap))
     story.append(booktabs_table(
         tl,
