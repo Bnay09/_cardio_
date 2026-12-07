@@ -1,0 +1,49 @@
+{
+  "checks": [
+    "Table II row/column sums: PASS (all exact, total=88,974).",
+    "All 7 binary confusion matrices verified: row sums = [36872, 5017] (total 41,889), 100% match to Table IV at 2 d.p.",
+    "All 7 three-class confusion matrices verified: row sums = [36872, 1801, 3216] (total 41,889), 100% match to Table V at 2 d.p.",
+    "confusion_matrix_audit.csv matches recomputed values to <1e-6%."
+  ],
+  "discrepancies": [
+    "Manuscript p. 5 prose states S-beat sensitivity ranges 'from 0.39% to 7.55%', omitting Random Forest (0.00% in Table V). Correct range is 0.00% to 7.55%.",
+    "BiLSTM three-class Macro-F1: exact 0.454854... -> 45.49% in Table V, matching rounding.",
+    "Final_Results/master_test_results.csv mixes experimental populations: binary classical rows (MLP, RF, RBF-SVM) are from single-lead 357-feature N=49,294 runs, AND their Inference_ms_per_beat column is off by 1000x vs models/final_test_evaluation/ (e.g. RBF-SVM listed as 250.4640 ms/beat instead of 0.250464 ms/beat; MLP 1.3675 vs 0.001367; RF 9.3059 vs 0.009306)! Three-class classical rows in master_test_results.csv are single-lead MLII + 5 RR features on the shared N=41,889 test set."
+  ],
+  "dataset_stats": {
+    "total_beats": 88974,
+    "train_n_s_v": [
+      33661,
+      314,
+      2582
+    ],
+    "train_pct_n_s_v": [
+      92.08,
+      0.86,
+      7.06
+    ],
+    "train_imbalance_N_to_S": 107.2,
+    "train_imbalance_N_to_V": 13.04,
+    "ds1_total_S": 900,
+    "val_share_of_ds1_S_pct": 65.11,
+    "test_to_train_S_ratio": 5.74,
+    "three_class_inv_weights": [
+      0.362,
+      38.8079,
+      4.7195
+    ],
+    "three_class_sqrt_weights": [
+      0.6017,
+      6.2296,
+      2.1724
+    ],
+    "binary_inv_weights": [
+      0.543,
+      6.3116
+    ],
+    "binary_sqrt_weights": [
+      0.7369,
+      2.5123
+    ]
+  }
+}

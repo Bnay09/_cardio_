@@ -1,0 +1,513 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{Balancing Clinical Performance and Computational Efficiency in Isolated Two-Lead ECG Heartbeat Classification: An Inter-Patient Benchmark Study}
+
+% Double-blind submission: omit author names and affiliations for review.
+\author{\IEEEauthorblockN{Anonymous Authors}
+\IEEEauthorblockA{\textit{Author information omitted for double-blind peer review}\\
+Reproducibility branch: \texttt{arena/02af393b-cardio}}}
+
+\maketitle
+
+\begin{abstract}
+Automated electrocardiogram (ECG) heartbeat classification supports long-duration cardiac monitoring, yet jointly achieving strong minority-class sensitivity and low computational cost under strict inter-patient evaluation remains challenging. This study presents a controlled, record-wise (inter-patient) benchmark of seven legacy and eight harmonized machine learning (ML) and deep learning (DL) architectures---radial basis function support vector machine (RBF-SVM), Random Forest (RF), scikit-learn multilayer perceptron (MLP), weight-equivalent PyTorch \texttt{MLP1D} (\texttt{MLP-PyTorch}), a compact short-time Fourier transform (STFT) two-dimensional convolutional neural network (2D-CNN), InceptionTime, a half-width 1D residual network (ResNet18-1D), and bidirectional long short-term memory (BiLSTM)---on \emph{isolated heartbeat classification} using ground-truth R-peak annotations from 38 two-lead (MLII~+~V1) recordings of the MIT-BIH Arrhythmia Database (88,974 beats: 47,085 DS1 development and 41,889 held-out DS2 test beats; 324 samples/lead = 0.9\,s at 360\,Hz). Binary (\texttt{N} vs.\ \texttt{S+V}) and three-class (\texttt{N} vs.\ \texttt{S} vs.\ \texttt{V}) tasks are evaluated with imbalance-aware, per-class metrics alongside parameter counts, MACs, serialized footprint, algorithmic buffering delay, and paired end-to-end CPU latency incorporating preprocessing. In the \emph{legacy morphology-only baseline} (seed~42), 2D-CNN (STFT) leads accuracy (92.45\% binary, 87.21\% three-class) and macro-F1 (78.34\%, 56.17\%), whereas MLP leads binary balanced accuracy (80.39\%) and ResNet18-1D leads three-class balanced accuracy (59.89\%; \texttt{V} recall 92.23\%). Crucially, all seven morphology-only models suffer severe supraventricular ectopic (\texttt{S}) beat collapse (sensitivity 0.00\%--7.55\%, precision 0.00\%--7.70\%, F1 0.00\%--7.63\%), driven chiefly by DS1 validation skew placing 65.11\% (586/900) of DS1 \texttt{S} beats outside training (leaving only 314 \texttt{S} beats; 107.2:1 \texttt{N:S}) and absent inter-beat RR timing cues. Resolving all confounds simultaneously under a \emph{strictly fair enhanced protocol} (\texttt{stratified\_ds1} with 721 training \texttt{S} beats [2.30$\times$], ECG cleaning, per-beat z-normalization, 3$\times$ minority augmentation, shared causal Huber patient-template + RR features, and validation-only thresholding; zero DS2 leakage) verified on SHA-256-authenticated MIT-BIH v1.0.0 (144/144 raw files; 82 model$\times$seed runs, 451 confusion-matrix-verified rows) eliminates collapse across every family. Under uniform cap-2500 \texttt{E1} (all 8/8 models, seed~42), 16/16 model$\times$task pairs improve simultaneously (Holm--McNemar: 28/28 binary and 27/28 three-class pairs $p<0.05$). Across \emph{three independent uncapped seeds} ($\{42,123,2026\}$), 22/22 multi-seed means improve with zero regressions: strictly causal \texttt{E2} ($+0$\,ms delay) places \textbf{MLP (sklearn)} first in binary (95.01$\pm$1.02\% Acc, 88.44$\pm$2.67\% macro-F1, +19.61\,pp, reversing a seed-42 rank flip over 2D-CNN at 84.41$\pm$4.20\%) and elevates three-class \textbf{ResNet18-1D} to 93.01$\pm$1.14\% Acc / 74.37$\pm$0.93\% macro-F1 (+26.05\,pp, 40.14\% \texttt{S} recall at \texttt{val\_joint}) and \textbf{MLP-PyTorch} to 73.42$\pm$2.59\% default macro-F1 (+30.20\,pp, 60.91$\pm$8.02\% \texttt{val\_joint} \texttt{S} recall). Full-RR \texttt{E3} ($+1$\,beat) lifts \textbf{MLP (sklearn)} to 95.25$\pm$0.54\% / 88.76$\pm$1.42\% binary and 94.52$\pm$0.24\% / 76.67$\pm$4.15\% three-class (\texttt{val\_joint}, peak seed 81.25\% / 60.2\% \texttt{S} recall), while soft-vote ensembles reach 78.59\% three-class macro-F1 (\texttt{E1 Top-3}) and 95.00\% / 76.27\% strictly causal (\texttt{E2 3DL}). Every enhanced neural model executes in $<4.7$\,ms/beat end-to-end ($<0.8\%$ of the fixed 600\,ms post-R buffer), yet moderate \texttt{S} precision (25\%--49\%), seed dispersion on rare \texttt{S} beats, ground-truth R-peaks, and pending external/MCU validation keep these classifiers assistive research baselines rather than autonomous clinical detectors.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ECG heartbeat classification, MIT-BIH Arrhythmia Database, inter-patient evaluation, supraventricular ectopic collapse, end-to-end inference latency, STFT preprocessing overhead, Pareto trade-off, class imbalance.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Automated analysis of the electrocardiogram (ECG) supports continuous cardiac monitoring by summarizing rhythm disturbances across ambulatory recordings and flagging candidate arrhythmic beats for clinical review. The Massachusetts Institute of Technology--Beth Israel Hospital (MIT-BIH) Arrhythmia Database~\cite{moody2001}, distributed via PhysioNet~\cite{goldberger2000}, remains the standard benchmark for heartbeat classification under the Association for the Advancement of Medical Instrumentation (AAMI) EC57 beat-grouping protocol~\cite{aami2012}. Traditional methods combine morphological descriptors and RR-interval features with classical classifiers~\cite{dechazal2004}, whereas subsequent surveys trace rapid adoption of machine learning (ML) and deep learning (DL) models~\cite{luz2016,ansari2023}.
+
+Deep architectures impose distinct inductive biases on ECG data: one-dimensional convolutional neural networks (1D-CNNs) extract local temporal patterns directly from raw waveforms~\cite{kiranyaz2016}; residual networks facilitate deeper optimization via skip connections~\cite{khan2023,jing2021,he2016}; InceptionTime aggregates multi-scale temporal receptive fields~\cite{ismailfawaz2020}; bidirectional long short-term memory (BiLSTM) networks track bidirectional sequential dependencies~\cite{hochreiter1997}; and two-dimensional CNNs (2D-CNNs) operate on short-time Fourier transform (STFT) time--frequency spectrograms~\cite{ansari2023}.
+
+Three methodological pitfalls frequently obscure clinical utility and efficiency in published MIT-BIH evaluations: (i)~\emph{intra-patient leakage} from random beat-level splitting versus the strict record-wise DS1/DS2 protocol of de~Chazal et~al.~\cite{dechazal2004}; (ii)~\emph{over-reliance on overall accuracy}, since normal (\texttt{N}) beats represent 88.02\% of the held-out test set, demanding per-class precision, recall, specificity, F1-score, balanced accuracy, Matthews correlation coefficient (MCC), and precision--recall AUC (PR-AUC)~\cite{sokolova2009,saito2015,chicco2020}; and (iii)~\emph{incomplete computational accounting} that omits preprocessing (e.g., STFT transformation), serialization overhead, CPU thread settings, and post-R algorithmic buffering delay.
+
+\textbf{Scope and Contributions.} This study explicitly evaluates \emph{isolated heartbeat classification} using ground-truth MIT-BIH \texttt{.atr} R-peak annotations rather than standalone end-to-end arrhythmia detection (which also requires automated QRS detection~\cite{pan1985} and artifact rejection). Our four contributions are:
+\begin{enumerate}
+    \item A controlled two-lead (MLII~+~V1) inter-patient comparison across seven classifiers spanning classical ML, raw 1D waveform DL, and 2D STFT DL on the exact same 38-record DS1/DS2 split ($N=41{,}889$ test beats).
+    \item A forensic root-cause analysis of universal supraventricular ectopic (\texttt{S}) beat collapse, documenting a 65.11\% DS1 validation-split skew, false-alarm burdens per true positive, legacy class-weighting asymmetry, and auxiliary RR-interval recovery on the same test cohort.
+    \item A fair, paired end-to-end CPU latency benchmark decomposing preprocessing (including a 5-stage STFT breakdown) from forward passes across $B\in\{1,128\}$ and $1$--$2$ threads, reconciled against exact parameters, MACs, FP32 memory, serialized disk size, and the 600\,ms post-R buffering delay.
+    \item Formal multi-objective Pareto analysis across (quality, size, end-to-end latency) under multiple clinical metrics, plus smoke-tested turnkey scripts for 5-seed evaluation and 10-strategy imbalance/threshold/RR ablations.
+\end{enumerate}
+
+\section{Related Work}
+De~Chazal et~al.~\cite{dechazal2004} established the inter-patient MIT-BIH DS1/DS2 split (44 non-paced records) and showed that linear discriminants combining morphology and RR-interval ratios reached 75.9\% \texttt{S} and 77.7\% \texttt{V} sensitivity. Surveys by da~S.~Luz et~al.~\cite{luz2016} and Ansari et~al.~\cite{ansari2023} document that purely morphological inter-patient DL models without patient-specific adaptation~\cite{kiranyaz2016} or RR features frequently suffer severe \texttt{S}-class degradation despite high \texttt{V}-class sensitivity. Table~\ref{tab:positioning} positions this study relative to representative literature: by holding the exact 38-record two-lead unfiltered cohort constant across three modeling families while adding paired preprocessing timing, buffering-delay analysis, and formal Pareto frontiers, we isolate the pure representation--efficiency trade-off of morphology-only classifiers.
+
+\begin{table*}[t]
+\centering
+\caption{Positioning Relative to Representative MIT-BIH ECG Classification Studies}
+\label{tab:positioning}
+\scriptsize
+\begin{tabular}{@{}llllllcc@{}}
+\toprule
+\textbf{Study / Paradigm} & \textbf{Split Protocol} & \textbf{Leads} & \textbf{Input Representation} & \textbf{Models Compared} & \textbf{Preproc.\ Timing} & \textbf{Buffer Delay} & \textbf{Pareto} \\
+\midrule
+de Chazal et al.~\cite{dechazal2004} & Inter-patient (DS1/DS2, 44 rec.) & 2 & Morphology + RR intervals & Linear discriminant & No & No & No \\
+Kiranyaz et al.~\cite{kiranyaz2016} & Patient-specific (5-min adapted) & 2 & Raw beat waveform & Adaptive 1D-CNN & No & No & No \\
+da S. Luz et al.~\cite{luz2016} & Survey (intra \& inter) & 1--2 & Mixed & Literature survey & No & No & No \\
+Khan~\cite{khan2023} / Jing~\cite{jing2021} & Single-family DL & 1--2 & Raw waveform & 1D ResNet variants & No & No & No \\
+Ansari et al.~\cite{ansari2023} & Survey (2017--2023 DL) & 1--2 & Raw / STFT / CWT & Literature survey & Limited & No & No \\
+\textbf{This Study} & \textbf{Inter-patient (38 rec.)} & \textbf{2 (MLII+V1)} & \textbf{Raw \& STFT (+ aux.\ RR)} & \textbf{7 (3 ML, 3 1D-DL, 1 2D-DL)} & \textbf{Yes (paired, 5-stage)} & \textbf{Yes} & \textbf{Yes} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Methodology}
+Fig.~\ref{fig:workflow} depicts the full experimental workflow, including the dashed end-to-end timed inference boundary.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig1_workflow_pipeline.pdf}
+\caption{Controlled two-lead isolated heartbeat classification pipeline on MIT-BIH (DS1/DS2). The dashed rectangle marks the end-to-end timed inference boundary (preprocessing plus model forward pass per beat). Asterisk indicates reliance on ground-truth \texttt{.atr} R-peak annotations rather than automated QRS detection.}
+\label{fig:workflow}
+\end{figure*}
+
+\subsection{Dataset, Record Eligibility, and Inter-Patient Split}
+From the 48 half-hour, 360\,Hz MIT-BIH recordings~\cite{moody2001,goldberger2000}, two deterministic record-level exclusions enforce uniform two-lead availability: (1) four paced recordings per AAMI EC57~\cite{aami2012} (\texttt{102, 104, 107, 217}); and (2) six recordings lacking lead V1 (\texttt{114, 124} in DS1; \texttt{100, 103, 117, 123} in DS2), yielding \textbf{38 homogeneous MLII~+~V1 records}:
+\begin{itemize}
+    \item \textbf{Training (16 DS1):} \texttt{101, 106, 108, 109, 112, 115, 116, 118, 119, 122, 205, 207, 208, 215, 220, 230} (36,557 beats).
+    \item \textbf{Validation (4 DS1):} \texttt{201, 203, 209, 223} (10,528 beats).
+    \item \textbf{Held-Out Test (18 DS2):} \texttt{105, 111, 113, 121, 200, 202, 210, 212, 213, 214, 219, 221, 222, 228, 231, 232, 233, 234} (41,889 beats).
+\end{itemize}
+Separately stored single-lead MLII classical runs ($N=49{,}294$ across 22 DS2 records and $N=41{,}889$ with five RR features) are never mixed with the main tables and appear solely in Section~\ref{sec:aux}.
+
+\subsection{AAMI EC57 Beat Mapping and Class Distribution}
+Following AAMI EC57~\cite{aami2012}, symbols map to \texttt{N} (\texttt{N,L,R,e,j}), \texttt{S} (\texttt{A,a,J,S}), and \texttt{V} (\texttt{V,E}); fusion (\texttt{F}) and unknown/paced (\texttt{Q}: \texttt{/,f,Q}) beats are excluded. Table~\ref{tab:dataset} shows the exact audited beat counts (total = 88,974). Crucially, the four validation records contain \textbf{586 of 900 DS1 \texttt{S} beats (65.11\%)}, leaving only \textbf{314 \texttt{S} beats (0.86\%)} for training (107.2:1 \texttt{N:S} ratio; 5.74$\times$ fewer than the 1,801 test \texttt{S} beats).
+
+\begin{table}[t]
+\centering
+\caption{Audited Beat Distribution Across the 38-Record Split (MLII~+~V1)}
+\label{tab:dataset}
+\scriptsize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Split (Rec.)} & \textbf{N (\%)} & \textbf{S (\%)} & \textbf{V (\%)} & \textbf{Total} \\
+\midrule
+Train (16 DS1) & 33,661 (92.08) & 314 (0.86) & 2,582 (7.06) & 36,557 \\
+Val (4 DS1)    & 8,826 (83.83)  & \textbf{586} (5.57) & 1,116 (10.60) & 10,528 \\
+Test (18 DS2)  & 36,872 (88.02) & 1,801 (4.30) & 3,216 (7.68) & 41,889 \\
+\midrule
+\textbf{Total (38)} & \textbf{79,359 (89.19)} & \textbf{2,701 (3.04)} & \textbf{6,914 (7.77)} & \textbf{88,974} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Signal Filtering, Segmentation, and Buffering Delay}
+Waveforms are extracted directly from \textbf{unfiltered raw voltages (mV)} around each annotated R-peak index $r$: $\mathbf{X}=\mathbf{s}[r-108:r+216]\in\mathbb{R}^{2\times 324}$ at $f_s=360$\,Hz (300\,ms pre-R, 600\,ms post-R, 900\,ms total; boundary beats dropped). Fig.~\ref{fig:authentic} displays the authentic segmentation window and representative N, S, and V waveforms with STFT spectrograms.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_authentic_segmentation.png}\\[3pt]
+\includegraphics[width=\columnwidth]{fig2_authentic_stft_waveforms.jpg}
+\caption{Top: Fixed asymmetric beat segmentation (108 pre-R / 216 post-R samples = 0.9\,s at 360\,Hz). Bottom: Authentic MIT-BIH N, S, and V waveforms and log-magnitude STFT spectrograms illustrating subtle spectral overlap between narrow-QRS N and S beats.}
+\label{fig:authentic}
+\end{figure}
+
+In any online streaming deployment, requiring 216 post-R samples enforces a \textbf{mandatory 600\,ms algorithmic buffering delay}:
+\begin{equation}
+T_{\text{total}}(i) = T_{\text{QRS}} + \frac{216}{360\,\text{Hz}} + T_{\text{preproc}} + T_{\text{model}}.
+\label{eq:delay}
+\end{equation}
+As illustrated in Fig.~\ref{fig:buffer}, at heart rates $>100$\,bpm ($\text{RR}<600$\,ms), the next heartbeat's R-peak falls \emph{inside} the current post-R window, while the 300\,ms pre-R window omits the preceding R-peak at normal sinus rates ($<200$\,bpm).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{fig2b_buffering_delay_comparison.pdf}
+\caption{(a) Fixed 0.9\,s beat window versus cardiac cycle length from 60 to 180\,bpm; at $>100$\,bpm, the subsequent R-peak intrudes into the post-R buffer. (b) Log-scale comparison of streaming ($B=1$, single-thread) end-to-end compute latency against the 600\,ms post-R buffering wait and non-causal next-RR wait (1,000\,ms at 60\,bpm).}
+\label{fig:buffer}
+\end{figure*}
+
+\subsection{Representation-Specific Preprocessing}
+All normalization statistics are fitted strictly on training beats ($N=36{,}557$):
+\begin{itemize}
+    \item \textbf{Classical ML:} Flattened 648-D vectors with median imputation (\texttt{SimpleImputer}) and \texttt{StandardScaler}.
+    \item \textbf{Raw 1D DL:} Per-lead z-score normalization ($\epsilon=10^{-8}$); additive Gaussian noise $\mathcal{N}(0,0.01^2)$ during training only.
+    \item \textbf{2D-CNN (STFT):} Per-lead raw z-normalization, \texttt{torch.stft} with \textbf{Hann window} ($n_{\text{fft}}=64$, $\text{hop}=16$, $\text{center}=\text{False}$) yielding $(33,17)$ complex frames per lead, $\log(1+|X|)$ compression, bilinear resize to $(2,32,32)$, and per-lead spectrogram z-normalization. (\emph{Audit note:} legacy caching scripts \texttt{40\_}/\texttt{41\_} saved \texttt{float16} spectrograms and re-normalized upon load; our modular \texttt{models/cnn2d\_stft.py} performs clean single-pass \texttt{float32} normalization.)
+\end{itemize}
+
+\subsection{Model Architectures, Hyperparameters, and Class Weights}
+Table~\ref{tab:arch} lists exact layer dimensions and training hyperparameters audited from executable scripts. Given training count $n_k$ across $K$ classes, inverse weights are $w_k^{\text{inv}}=N_{\text{tr}}/(Kn_k)$ and square-root weights are $w_k^{\text{sqrt}}=\sqrt{w_k^{\text{inv}}}$: binary $w^{\text{inv}}=[0.5430, 6.3116]$, $w^{\text{sqrt}}=[0.7369, 2.5123]$; three-class $w^{\text{inv}}=[0.3620, \mathbf{38.8079}, 4.7195]$, $w^{\text{sqrt}}=[0.6017, \mathbf{6.2296}, 2.1724]$. Notably, our audit found an \textbf{asymmetry in legacy three-class seed-42 scripts}: 2D-CNN used $w^{\text{sqrt}}$ ($w_S=6.23$), whereas InceptionTime, ResNet18-1D, and BiLSTM used $w^{\text{inv}}$ ($w_S=38.81$). Our multi-seed pipeline (\texttt{revision/03\_multiseed\_benchmark.py}) harmonizes weighting across all neural architectures.
+
+\begin{table*}[t]
+\centering
+\caption{Audited Architecture, Training Hyperparameter, and Class-Weighting Specifications}
+\label{tab:arch}
+\scriptsize
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Model} & \textbf{Input} & \textbf{Exact Layer Specification} & \textbf{Optimizer / Schedule} & \textbf{Batch / Ep. / Pat.} & \textbf{Seed-42 Weighting} \\
+\midrule
+RBF-SVM & $(648,)$ & \texttt{SVC(rbf, C=1.0, gamma='scale')} & SMO dual (hinge) & Full (36,557) & \texttt{balanced} \\
+RF & $(648,)$ & 200 trees, \texttt{min\_samples\_leaf=2} & Gini impurity & Bootstrap & \texttt{balanced\_subsample} \\
+MLP & $(648,)$ & $648{\to}128{\to}64{\to}C$ (ReLU) & Adam, $\text{lr}{=}10^{-3}$, $\alpha{=}10^{-4}$ & $256$ / $60$ / -- & \texttt{sample\_weight} \\
+2D-CNN & $(2,32,32)$ & 4$\times$Conv2d(3$\times$3)-BN-ReLU $[16,32,64,64]$, Pool(1--3), GAP, Drop(0.4) & Adam, $\text{lr}{=}10^{-3}$; Plateau (3-cls) & $128$ / $30$ / $6$ & \textbf{Sqrt inv.} (both) \\
+InceptionTime & $(2,324)$ & \textbf{6} modules$^*$ ($b{=}32$, $k{\in}\{9,19,39\}$, 128ch), 2 res.\ skips, Drop(0.2) & Adam, $\text{lr}{=}10^{-3}$, $\text{wd}{=}10^{-4}$ & $128$ / $15$ / $4$ & Bin: sqrt; 3-cls: \textbf{inv.} \\
+ResNet18-1D & $(2,324)$ & Half-width ResNet-18 $[32,32,64,128,256]$, $k{=}7$ stem, GAP & Adam, $\text{lr}{=}10^{-3}$, $\text{wd}{=}10^{-4}$ & $128$ / $20$ / $5$ & Bin: sqrt; 3-cls: \textbf{inv.} \\
+BiLSTM & $(324,2)$ & 2-layer BiLSTM ($h{=}64$/dir), Drop(0.3), mean-pool, clip(1.0) & Adam, $\text{lr}{=}10^{-3}$, $\text{wd}{=}10^{-4}$ & $128$ / $15$ / $4$ & Bin: sqrt; 3-cls: \textbf{inv.} \\
+\bottomrule
+\multicolumn{6}{@{}l}{\scriptsize $^*$Corrected from ``three modules'' in original draft; executable code implements 6 modules (118,851 three-class params). Raw 1D DL uses train noise $\sigma{=}0.01$.}
+\end{tabular}
+\end{table*}
+
+\subsection{Evaluation Metrics and Pareto Formulation}
+We report per-class precision, recall (sensitivity), specificity, and F1-score, balanced accuracy ($\frac{1}{K}\sum_k \text{Recall}_k$), Macro-F1, Weighted-F1, MCC~\cite{chicco2020}, Cohen's $\kappa$, and ROC/PR-AUC~\cite{sokolova2009,saito2015}. Formally, for metric vector $\mathbf{v}(m)=(q_m,s_m,\ell_m)$ representing quality $q_m$ (maximize), artifact size $s_m$ (minimize), and end-to-end latency $\ell_m$ (minimize), $m_1$ \emph{Pareto-dominates} $m_2$ ($m_1 \succ m_2$) iff
+\begin{equation}
+q_{m_1} \ge q_{m_2}, \quad s_{m_1} \le s_{m_2}, \quad \ell_{m_1} \le \ell_{m_2},
+\label{eq:pareto}
+\end{equation}
+with at least one strict inequality.
+
+\subsection{Controlled Paired End-to-End CPU Timing Protocol}
+Because original Table~VI mixed thread counts, model-only timing, DataLoader overhead, and whole-test batching, we built \texttt{revision/02\_benchmark\_end\_to\_end\_latency.py} on an Intel Xeon CPU @ 2.60\,GHz (\texttt{x86\_64}, 2 vCPUs, 3.85\,GB RAM, CPU-only, Linux~6.1.158+, Python~3.11.2, PyTorch~2.15.0+cu132, NumPy~2.4.6, SciPy~1.17.1, scikit-learn~1.9.1). Inside each iteration $t$, \texttt{time.perf\_counter()} captures $t_0{\to}t_1$ (preprocessing) and $t_1{\to}t_2$ (forward pass under \texttt{torch.inference\_mode()}), guaranteeing $T_{\text{pre}}^{(t)}+T_{\text{model}}^{(t)}=T_{\text{e2e}}^{(t)}$. We benchmark $B=1$ (50 warm-up / 300 repeats for MLP \& 2D-CNN; 25 / 100--200 for heavier 1D DL) and $B=128$ (5 / 15--30 repeats) at 1 and 2 threads, plus a pure NumPy FP32 MLP baseline isolating scikit-learn wrapper overhead.
+
+\subsection{Multi-Seed and Imbalance Pipelines (Local MIT-BIH Execution)}
+Because raw MIT-BIH waveform files (\texttt{data/raw/}) and trained checkpoints (\texttt{outputs/}) are gitignored and absent in this snapshot, zero unrun numbers are fabricated. Two smoke-tested turnkey scripts populate all pending cells deterministically once MIT-BIH is mounted locally: (1)~\texttt{revision/03\_multiseed\_benchmark.py} defaulting to \texttt{--protocol strict\_fair} (eliminating all 10 legacy confounds via identical class weights across classical ML and DL, unified neural budget of 30 epochs / patience 6 / \texttt{AdamW} / \texttt{ReduceLROnPlateau} / grad-clip 1.0, optional weight-equivalent PyTorch \texttt{MLP1D}, unified per-lead raw z-norm and optional noise, identical CPU threading including \texttt{RandomForest(n\_jobs)}, validation-only operating-point calibration, optional \texttt{stratified\_ds1} split keeping DS2 untouched, 5 fixed seeds \texttt{42, 123, 2026, 7, 99}, Holm--Bonferroni McNemar and 18-record DS2 Wilcoxon tests; alongside \texttt{legacy\_replica}); and (2)~\texttt{revision/04\_imbalance\_and\_threshold\_experiments.py} (10 strategies: \texttt{ce\_unweighted}, \texttt{ce\_sqrt}, \texttt{ce\_inverse}, \texttt{focal\_g1}~\cite{lin2017}, \texttt{focal\_g2}, \texttt{cb\_focal}, \texttt{logit\_adjusted}, \texttt{weighted\_sampler}, \texttt{ecg\_aug}, and \texttt{focal\_g2\_aug}; validation-only threshold multipliers; causal vs.\ non-causal RR ablation; complementary to tabular SMOTE~\cite{chawla2002}), connected to automated table exporter \texttt{revision/06\_update\_manuscript\_tables.py} and unified fair-comparison audit \texttt{revision/07\_fair\_comparison\_analysis.py}.
+
+\section{Results}
+
+\subsection{Binary Classification (\texttt{N} vs.\ \texttt{S+V}, $N=41{,}889$)}
+All seven binary confusion matrices verified exact totals $[36{,}872, 5{,}017]$ matching original Table~IV ($<10^{-6}\%$). Table~\ref{tab:binary} and Figs.~\ref{fig:binary}--\ref{fig:bin_cm} expose a sharp precision--recall dichotomy: 2D-CNN (STFT) leads accuracy (92.45\%), Macro-F1 (78.34\%), MCC (0.591), and abnormal precision (80.28\%; 604 FP), yet misses 50.99\% of abnormal beats (2,558 FN). Conversely, \textbf{MLP leads balanced accuracy (80.39\%)} and \textbf{InceptionTime leads abnormal sensitivity (81.34\%)}, but at 7,146 and 8,300 false alarms respectively.
+
+\begin{table*}[t]
+\centering
+\caption{Audited Binary Classification Results on DS2 ($N=41{,}889$; Single Run \texttt{seed=42})}
+\label{tab:binary}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrrrrrrcc@{}}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{BalAcc} & \textbf{MF1} & \textbf{WF1} & \textbf{MCC} & $\boldsymbol{\kappa}$ & \textbf{N P} & \textbf{N R/Sp} & \textbf{N F1} & \textbf{SV P} & \textbf{SV R} & \textbf{SV F1} & \textbf{PR-AUC}$^\dagger$ & \textbf{5-Seed MF1}$^\dagger$ \\
+\midrule
+RBF-SVM       & 88.77 & 69.22 & 70.92 & 88.25 & 0.422 & 0.419 & 92.51 & 94.93 & 93.70 & 53.87 & 43.51 & 48.14 & \emph{Pend.} & \emph{Pend.} \\
+Random Forest & 85.67 & 72.71 & 69.94 & 86.48 & 0.406 & 0.401 & 93.70 & 89.75 & 91.68 & 42.50 & 55.67 & 48.20 & \emph{Pend.} & \emph{Pend.} \\
+MLP           & 80.57 & \textbf{80.39} & 68.83 & 83.37 & 0.446 & 0.397 & 96.76 & 80.62 & 87.96 & 36.01 & 80.17 & 49.70 & \emph{Pend.} & \emph{Pend.} \\
+2D-CNN (STFT) & \textbf{92.45} & 73.69 & \textbf{78.34} & \textbf{91.64} & \textbf{0.591} & \textbf{0.570} & 93.41 & \textbf{98.36} & \textbf{95.82} & \textbf{80.28} & 49.01 & \textbf{60.87} & \emph{Pend.} & \emph{Pend.} \\
+InceptionTime & 77.95 & 79.42 & 66.50 & 81.39 & 0.419 & 0.360 & \textbf{96.83} & 77.49 & 86.09 & 32.96 & \textbf{81.34} & 46.91 & \emph{Pend.} & \emph{Pend.} \\
+ResNet18-1D   & 78.46 & 66.42 & 61.53 & 80.94 & 0.259 & 0.243 & 92.44 & 82.26 & 87.05 & 27.95 & 50.59 & 36.01 & \emph{Pend.} & \emph{Pend.} \\
+BiLSTM        & 73.67 & 63.40 & 57.47 & 77.43 & 0.198 & 0.177 & 91.86 & 76.90 & 83.72 & 22.72 & 49.91 & 31.22 & \emph{Pend.} & \emph{Pend.} \\
+\bottomrule
+\multicolumn{15}{@{}l}{\scriptsize All percentage metrics in \%. $^\dagger$Awaits local MIT-BIH execution via \texttt{revision/03\_multiseed\_benchmark.py}; see Table~\ref{tab:aux} for auxiliary single-lead PR-AUC.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig3_binary_performance.pdf}
+\caption{Binary classification performance on held-out DS2 ($N=41{,}889$). (a) Accuracy vs.\ Balanced Accuracy and Macro-F1. (b) Abnormal (\texttt{S+V}, $n=5{,}017$) precision, sensitivity, and F1-score.}
+\label{fig:binary}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.80\columnwidth]{fig4a_binary_2dcnn_cm.pdf}
+\caption{Binary row-normalized confusion matrix for 2D-CNN (STFT) on DS2 ($N=41{,}889$). All seven binary matrices are provided in Appendix Fig.~\ref{fig:all_bin_cm}.}
+\label{fig:bin_cm}
+\end{figure}
+
+\subsection{Three-Class Classification and \texttt{S}-Class Collapse}
+All seven three-class confusion matrices verified exact totals $[36{,}872, 1{,}801, 3{,}216]$. Note that the original draft misstated the \texttt{S}-sensitivity floor as 0.39\%, omitting Random Forest (\textbf{0.00\%}); the true audited range is \textbf{0.00\%--7.55\%}. Table~\ref{tab:three} and Fig.~\ref{fig:three} report complete per-class metrics, while Table~\ref{tab:serror} and Fig.~\ref{fig:serror} detail where all 1,801 \texttt{S} beats are routed and quantify false-alarm overload (12.0--127.7 FP per TP).
+
+\begin{table*}[t]
+\centering
+\caption{Audited Three-Class Per-Class and Aggregate Results on DS2 ($N=41{,}889$; Single Run \texttt{seed=42})}
+\label{tab:three}
+\scriptsize
+\begin{tabular}{@{}lrrrrcccccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{BalAcc} & \textbf{MF1} & \textbf{MCC} & \textbf{N P/R/F1} & \textbf{S Prec.} & \textbf{S Rec.} & \textbf{S F1} & \textbf{S Spec.} & \textbf{V Prec.} & \textbf{V Rec.} & \textbf{V F1} \\
+\midrule
+RBF-SVM       & 83.05 & 54.27 & 49.46 & 0.360 & 93.8/88.0/90.8 & 4.35 & 4.89 & 4.60 & 95.17 & 42.61 & 69.90 & 52.94 \\
+Random Forest & 85.26 & 57.78 & 48.83 & 0.411 & 93.5/89.5/91.5 & 0.00 & 0.00 & 0.00 & \textbf{100.00} & 40.92 & 83.80 & 54.99 \\
+MLP           & 78.71 & 48.29 & 43.21 & 0.227 & 91.5/84.3/87.7 & 5.79 & 4.28 & 4.92 & 96.87 & 27.53 & 56.31 & 36.98 \\
+2D-CNN (STFT) & \textbf{87.21} & 57.86 & \textbf{56.17} & \textbf{0.438} & 93.6/\textbf{92.3}/\textbf{92.9} & \textbf{7.70} & \textbf{7.55} & \textbf{7.63} & 95.93 & \textbf{63.00} & 73.76 & \textbf{67.96} \\
+InceptionTime & 66.40 & 48.59 & 38.81 & 0.235 & \textbf{95.1}/68.8/79.8 & 0.98 & 2.61 & 1.42 & 88.12 & 23.02 & 74.35 & 35.15 \\
+ResNet18-1D   & 78.47 & \textbf{59.89} & 48.31 & 0.357 & 94.4/80.8/87.0 & 5.82 & 6.66 & 6.21 & 95.15 & 35.91 & \textbf{92.23} & 51.69 \\
+BiLSTM        & 80.95 & 53.52 & 45.49 & 0.313 & 92.7/85.4/88.9 & 0.78 & 0.39 & 0.52 & 97.77 & 34.30 & 74.75 & 47.02 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig5_three_class_metrics_heatmap.pdf}
+\caption{Three-class DS2 results ($N=41{,}889$). (a) Aggregate metrics. (b) Per-class precision, recall, and F1 heatmap highlighting universal \texttt{S}-class collapse (dashed frame: F1 0.0\%--7.6\%).}
+\label{fig:three}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Disposition of True \texttt{S} Beats ($n=1{,}801$) and False \texttt{S} Alarms}
+\label{tab:serror}
+\scriptsize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{S$\to$N (\%)} & \textbf{TP} & \textbf{S$\to$V} & \textbf{FP (N+V$\to$S)} & \textbf{FP/TP} \\
+\midrule
+RBF-SVM       & 1,175 (65.2) & 88  & 538 & 1,936 & 22.0 \\
+Random Forest & 1,764 (97.9) & 0   & 37  & 2     & $\infty$ \\
+MLP           & 1,654 (91.8) & 77  & 70  & 1,254 & 16.3 \\
+2D-CNN (STFT) & 1,632 (90.6) & \textbf{136} & 33 & 1,630 & \textbf{12.0} \\
+InceptionTime & 1,162 (64.5) & 47  & 592 & 4,762 & 101.3 \\
+ResNet18-1D   & 1,567 (87.0) & 120 & 114 & 1,943 & 16.2 \\
+BiLSTM        & 1,686 (93.6) & 7   & 108 & 894   & 127.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{fig6_s_class_error_and_cm.pdf}
+\caption{(a) Row-normalized three-class confusion matrix for 2D-CNN (STFT) on DS2 ($N=41{,}889$). (b) Distribution of predictions for all 1,801 DS2 \texttt{S} beats. Complete 7-model matrices appear in Appendix Fig.~\ref{fig:all_3_cm}.}
+\label{fig:serror}
+\end{figure*}
+
+\subsection{Complexity, Memory, and Paired End-to-End CPU Latency}
+Table~\ref{tab:latency} and Fig.~\ref{fig:latency} present exact parameter/buffer counts, raw FP32 memory, disk sizes (matching original Table~VI to 0.001\,MB), forward MACs, and paired single-thread Xeon (2.60\,GHz) end-to-end latencies. STFT preprocessing constitutes \textbf{21.4\%} of streaming three-class 2D-CNN latency (0.168 of 0.783\,ms; binary 22.5\% of 0.734\,ms) and \textbf{10.9\%} when batched at $B=128$ (0.033 of 0.305\,ms; binary 8.8\% of 0.343\,ms). Even with full preprocessing, 2D-CNN remains 2.22--4.81$\times$ faster than raw 1D DL models. Switching from 1 to 2 threads at $B=128$ cuts 2D-CNN latency to 0.177\,ms, explaining original Table~VI's binary vs.\ three-class inversion; at $B=1$, 2 threads slow InceptionTime (2.94$\to$5.32\,ms) and BiLSTM (3.76$\to$7.40\,ms) due to OpenMP overhead.
+
+\begin{table*}[t]
+\centering
+\caption{Binary and Three-Class Complexity, Footprint, and Paired End-to-End CPU Latency (Xeon 2.60\,GHz, \texttt{threads=1})}
+\label{tab:latency}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Params (+Buf)} & \textbf{FP32} & \textbf{Disk} & \textbf{MACs} & \textbf{Orig.}$^\dagger$ & \textbf{$B{=}1$ Pre} & \textbf{$B{=}1$ Mod} & \textbf{$B{=}1$ E2E [P95]} & \textbf{Pre\%} & \textbf{$B{=}128$ E2E} & \textbf{Pre\%} \\
+ & & \textbf{(MB)} & \textbf{(MB)} & \textbf{(M)} & \textbf{(ms)} & \textbf{(ms)} & \textbf{(ms)} & \textbf{(ms)} & & \textbf{(ms)} & \\
+\midrule
+\multicolumn{12}{@{}l}{\emph{\textbf{Panel A: Binary Classification (\texttt{N} vs.\ \texttt{S+V})}}} \\
+MLP (NumPy)    & 91,393 (0)      & 0.349 & --    & 0.09 & --     & 0.0028 & 0.0133 & \textbf{0.0161} [0.020] & 17.3 & \textbf{0.0022} & 32.1 \\
+MLP (sklearn)  & 91,393 (0)      & 0.349 & 1.420$^\ddagger$ & 0.09 & 0.0024 & 0.3245 & 0.1875 & 0.5287 [0.559] & 61.4 & 0.0118 & 63.2 \\
+2D-CNN (STFT)  & \textbf{60,674} (352) & \textbf{0.233} & \textbf{0.241} & 3.24 & 0.2850 & 0.1654 & 0.5651 & \textbf{0.7342} [0.803] & \textbf{22.5} & \textbf{0.3435} & \textbf{8.8} \\
+ResNet18-1D    & 964,226 (4,800) & 3.697 & 3.734 & 14.63 & 0.2210 & 0.0105 & 1.7333 & 1.7452 [1.830] & 0.6 & 0.5296 & 0.2 \\
+InceptionTime  & 118,786 (1,216) & 0.458 & 0.494 & 38.05 & 2.2360 & 0.0103 & 2.6189 & 2.6329 [2.772] & 0.4 & 2.4678 & 0.1 \\
+BiLSTM         & 134,402 (0)     & 0.513 & 0.519 & 42.80 & 0.7575 & 0.0135 & 3.3202 & 3.3363 [3.641] & 0.4 & 1.5811 & 0.1 \\
+RBF-SVM / RF   & data-dep.       & \emph{Pend.} & 7.43 / 7.42 & \emph{Pend.} & 0.52 / 0.01 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
+\midrule
+\multicolumn{12}{@{}l}{\emph{\textbf{Panel B: Three-Class Classification (\texttt{N} vs.\ \texttt{S} vs.\ \texttt{V})}}} \\
+MLP (NumPy)    & 91,523 (0)      & 0.349 & --    & 0.09 & --     & 0.0027 & 0.0128 & \textbf{0.0154} [0.024] & 17.4 & \textbf{0.0024} & 24.8 \\
+MLP (sklearn)  & 91,523 (0)      & 0.349 & 1.422$^\ddagger$ & 0.09 & 0.0019 & 0.3457 & 0.2322 & 0.5864 [0.694] & 59.0 & 0.0144 & 55.5 \\
+2D-CNN (STFT)  & \textbf{60,739} (352) & \textbf{0.233} & \textbf{0.242} & 3.24 & 0.1590 & 0.1679 & 0.6091 & \textbf{0.7834} [1.192] & \textbf{21.4} & \textbf{0.3054} & \textbf{10.9} \\
+ResNet18-1D    & 964,483 (4,800) & 3.698 & 3.735 & 14.63 & 0.2040 & 0.0104 & 1.7272 & 1.7404 [1.978] & 0.6 & 0.5203 & 0.2 \\
+InceptionTime  & 118,851 (1,216) & 0.458 & 0.494 & 38.05 & 2.0900 & 0.0123 & 2.9230 & 2.9372 [4.920] & 0.4 & 2.3733 & 0.1 \\
+BiLSTM         & 134,531 (0)     & 0.513 & 0.519 & 42.80 & 0.7328 & 0.0164 & 3.7494 & 3.7646 [5.313] & 0.4 & 1.6092 & 0.1 \\
+RBF-SVM        & data-dep.       & \emph{Pend.} & 21.117 & \emph{Pend.} & 1.9780 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
+Random Forest  & 200 trees       & \emph{Pend.} & 8.252  & \emph{Pend.} & 0.0107 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
+\bottomrule
+\multicolumn{12}{@{}l}{\scriptsize $^\dagger$Legacy unharmonized Table~VI latencies (note binary legacy CSV had a 1,000$\times$ unit bug corrected here). $^\ddagger$4.07$\times$ raw FP32 due to stored Adam moments ($m,v$), imputer, and scaler.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig7_end_to_end_latency_breakdown.pdf}
+\caption{Controlled paired single-thread Xeon (2.60\,GHz) three-class latency separating preprocessing from forward passes at (a)~$B=1$ and (b)~$B=128$. (c)~Isolated 5-stage 2D-CNN STFT preprocessing breakdown showing STFT dominates at $B=1$ (63\%) while 32$\times$32 bilinear resize dominates at $B=128$ (51\%).}
+\label{fig:latency}
+\end{figure*}
+
+\subsection{Auxiliary Single-Lead PR-AUC and RR-Interval Evidence}
+\label{sec:aux}
+Table~\ref{tab:aux} reports verified repository-stored single-lead (MLII) classical evaluations kept strictly separate from the two-lead cohort. On the \emph{exact same} 41,889 DS2 test beats, adding five RR-interval features elevates RBF-SVM \texttt{S}-sensitivity 5.2$\times$ (4.89\%$\to$25.54\%, Macro-F1 +12.21\,pp) and MLP 5.6$\times$ (4.28\%$\to$23.88\%).
+
+\begin{table}[t]
+\centering
+\caption{Auxiliary Single-Lead (MLII) Binary PR-AUC \& RR-Interval Runs}
+\label{tab:aux}
+\scriptsize
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{Cohort} & \textbf{Model} & \textbf{$N$} & \textbf{MF1} & \textbf{Key Metric} \\
+\midrule
+Bin.\ 357-feat. & RBF-SVM & 49,294 & 78.41 & PR-AUC \textbf{0.7080} (ROC 0.9246) \\
+Bin.\ 357-feat. & RF      & 49,294 & 66.04 & PR-AUC 0.6661 (ROC 0.8810) \\
+Bin.\ 357-feat. & MLP     & 49,294 & 68.26 & PR-AUC 0.5648 (ROC 0.8288) \\
+3-Cls + 5 RR    & RBF-SVM & 41,889 & \textbf{61.67} & \textbf{S rec.\ 25.54\%} (+20.65\,pp) \\
+3-Cls + 5 RR    & MLP     & 41,889 & 44.64 & \textbf{S rec.\ 23.88\%} (+19.60\,pp) \\
+3-Cls + 5 RR    & RF      & 41,889 & 54.14 & S rec.\ 0.39\% (V rec.\ 90.73\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Formal Multi-Objective Pareto Analysis}
+Fig.~\ref{fig:pareto} maps Pareto frontiers $\mathcal{P}^*$. On \emph{(Size, Macro-F1)}, 2D-CNN (STFT) is the \textbf{unique Pareto optimum} for both binary and three-class tasks. Switching to \emph{(Size, Balanced Accuracy)} creates a three-model frontier: 2D-CNN $\to$ InceptionTime $\to$ MLP. On \emph{(Streaming E2E Latency, 3-Class Macro-F1)}, only MLP and 2D-CNN are non-dominated.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig8_pareto_tradeoff.pdf}
+\caption{Multi-objective Pareto trade-off surfaces. (a),(c) 2D-CNN (STFT) uniquely dominates on (Size, Macro-F1). (b) Binary (Size, Balanced Accuracy) expands to 3 Pareto models. (d) Streaming $B=1$ latency showing horizontal shift from model-only (hollow) to end-to-end incl.\ preprocessing (solid).}
+\label{fig:pareto}
+\end{figure*}
+
+\subsection{Enhanced Strictly Fair Real MIT-BIH DS2 Benchmark ($N=41{,}889$; 3-Seed Validation)}
+Using all 48 official MIT-BIH v1.0.0 recordings (\textbf{144/144 raw \texttt{.dat/.hea/.atr} files SHA-256 verified} against PhysioNet \texttt{SHA256SUMS.txt}), we execute the harmonized enhancement pipeline (\texttt{src/fair\_ecg\_features.py}, \texttt{revision/03\_multiseed\_benchmark.py}) across all eight architectures (adding weight-equivalent PyTorch \texttt{MLP1D}) with \textbf{zero DS2 leakage}: (1)~\texttt{stratified\_ds1} validation records $\{109,122,207,223\}$ (raising training \texttt{S} beats 2.30$\times$, $314\to 721$; train $37{,}634$, val $9{,}451$); (2)~ECG cleaning + per-beat z-normalization; (3)~3$\times$ training-only physiological minority augmentation; (4)~shared causal Huber patient-template + RR features via \texttt{RRFusionNet(32)} (DL) or concatenation (ML)---either strictly causal \texttt{E2} (16~feats, $+0$\,ms delay) or full-RR \texttt{E1}/\texttt{E3} (20~feats, $+1$\,beat lookahead); and (5)~uniform \texttt{sqrt} class weighting with validation-only threshold tuning. In total, \textbf{82 independent model$\times$seed runs (451 confusion-matrix-verified rows, every matrix summing to $41{,}889$)} are reported across balanced all-8 \texttt{E1} (cap-2500, seed~42; Table~\ref{tab:enh_e1}), uncapped 3-seed \texttt{E2} (6~models, seeds $\{42,123,2026\}$), and uncapped 3-seed \texttt{E3} (5~models, seeds $\{42,123,2026\}$; Tables~\ref{tab:ms3_bin}--\ref{tab:ms3_3c}).
+
+\begin{table*}[t]
+\centering
+\caption{Regime \texttt{E1}: All 8/8 Architectures Under Uniform Cap-2500 Full-RR (Seed~42, Real DS2 $N=41{,}889$)}
+\label{tab:enh_e1}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Bin Acc} & \textbf{Bin MF1} & \textbf{$\Delta$MF1} & \textbf{Bin AUC} & \textbf{3C Acc} & \textbf{3C MF1} & \textbf{$\Delta$MF1} & \textbf{3C S-Rec (\texttt{def$\to$jnt})} & \textbf{3C V-Rec} & \textbf{S-AUC} & \textbf{E2E $B{=}1$ (ms)} \\
+\midrule
+\textbf{MLP (sklearn)} & \textbf{94.46} & \textbf{87.33} & +18.50 & \textbf{0.979} & \textbf{94.60} & \textbf{78.54} & \textbf{+35.33} & 44.25 $\to$ 56.08 & 95.55 & 0.934 & 0.86 / 0.92 \\
+\textbf{InceptionTime} & 85.27 & 75.47 & +8.97 & 0.950 & 92.01 & 71.82 & +33.02 & 34.31 $\to$ 59.91 & 96.49 & 0.921 & 3.76 / 3.97 \\
+\textbf{RBF-SVM} & 93.61 & 84.35 & +13.43 & 0.869 & 93.48 & 70.75 & +21.29 & 17.88 $\to$ 38.15 & 97.42 & 0.779 & 1.22 / 1.13 \\
+\textbf{MLP (PyTorch)}$^*$ & 81.72 & 71.91 & +3.08 & 0.953 & 85.16 & 68.79 & +25.58 & \textbf{86.17 $\to$ 90.95} & 93.44 & \textbf{0.949} & \textbf{0.83 / 0.83} \\
+\textbf{Random Forest} & 91.31 & 80.76 & +10.82 & 0.935 & 92.90 & 67.48 & +18.65 & 13.88 $\to$ 22.38 & \textbf{98.23} & 0.594 & 12.91 / 12.92 \\
+\textbf{2D-CNN (STFT)} & 92.73 & 78.40 & +0.06 & 0.941 & 92.00 & 64.28 & +8.11 & 10.83 $\to$ 44.59 & 83.30 & 0.874 & 1.78 / 1.79 \\
+\textbf{BiLSTM} & 88.91 & 77.11 & +19.64 & 0.887 & 86.73 & 63.44 & +17.95 & 24.82 $\to$ 8.44 & 96.33 & 0.720 & 4.52 / 4.63 \\
+\textbf{ResNet18-1D} & 86.49 & 74.87 & +13.34 & 0.916 & 88.45 & 59.25 & +10.94 & 10.83 $\to$ 18.38 & 84.05 & 0.793 & 2.73 / 2.72 \\
+\bottomrule
+\multicolumn{12}{@{}l@{}}{\tiny $^*$Compared vs.\ legacy \texttt{MLP} baseline. 16/16 model$\times$task pairs improve simultaneously; Holm--McNemar: 28/28 binary and 27/28 three-class pairs $p<0.05$ (sole non-sig.: 3C 2D-CNN vs.\ IncTime, $p_{\mathrm{Holm}}=0.955$).}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig12_real_ds2_before_after.pdf}
+\caption{Before-vs.-after impact of the shared strictly fair enhancement pipeline on untouched real MIT-BIH DS2 ($N=41{,}889$, seed~42) across balanced all-8 (\texttt{E1}), uncapped strictly causal (\texttt{E2}, $+0$\,ms), and uncapped full-RR (\texttt{E3}, $+1$\,beat) regimes.}
+\label{fig:real_before_after}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Three-Seed ($\{42,123,2026\}$) Binary Uncapped DS2 Results---Mean $\pm$ SD ($N=41{,}889$, \texttt{default} Rule)}
+\label{tab:ms3_bin}
+\scriptsize
+\begin{tabular}{@{}llrrrrrrrrrr@{}}
+\toprule
+\textbf{Regime} & \textbf{Model} & \textbf{Leg.\ MF1} & \textbf{Acc.\ (\%)} & \textbf{$\Delta$Acc} & \textbf{MF1 (\%)} & \textbf{$\Delta$MF1} & \textbf{Bal.\ Acc} & \textbf{S+V Rec} & \textbf{AUC / AP} & \textbf{MCC} & \textbf{E2E (ms)} \\
+\midrule
+\texttt{E2} ($+0$\,ms) & \textbf{MLP (sklearn)} & 68.83 & \textbf{95.01$\pm$1.02} & +14.44 & \textbf{88.44$\pm$2.67} & +19.61 & \textbf{89.61$\pm$4.00} & 82.50$\pm$7.96 & \textbf{0.980} / \textbf{0.886} & \textbf{0.770} & 0.88 \\
+\texttt{E2} ($+0$\,ms) & RBF-SVM & 70.92 & 94.67$\pm$0.02 & +5.90 & 86.01$\pm$0.03 & +15.08 & 82.61$\pm$0.03 & 66.75$\pm$0.10 & 0.830 / 0.755 & 0.728 & 1.58 \\
+\texttt{E2} ($+0$\,ms) & 2D-CNN (STFT) & 78.34 & 94.00$\pm$1.69 & +1.55 & 84.41$\pm$4.20 & +6.07 & 81.50$\pm$4.09 & 65.07$\pm$7.61 & 0.961 / 0.833 & 0.695 & 1.81 \\
+\texttt{E2} ($+0$\,ms) & Random Forest & 69.94 & 93.73$\pm$0.27 & +8.06 & 84.08$\pm$0.46 & +14.13 & 81.84$\pm$0.02 & 66.20$\pm$0.37 & 0.923 / 0.781 & 0.685 & 13.14 \\
+\texttt{E2} ($+0$\,ms) & ResNet18-1D & 61.53 & 90.37$\pm$4.40 & +11.91 & 81.49$\pm$5.68 & \textbf{+19.96} & 87.65$\pm$1.95 & 84.07$\pm$6.14 & 0.958 / 0.835 & 0.654 & 2.79 \\
+\texttt{E2} ($+0$\,ms) & MLP (PyTorch) & 68.83 & 87.86$\pm$3.12 & +7.30 & 77.80$\pm$3.68 & +8.98 & 86.37$\pm$1.15 & \textbf{84.41$\pm$1.84} & 0.953 / 0.800 & 0.591 & \textbf{0.86} \\
+\midrule
+\texttt{E3} ($+1$\,beat) & \textbf{MLP (sklearn)} & 68.83 & \textbf{95.25$\pm$0.54} & \textbf{+14.68} & \textbf{88.76$\pm$1.42} & \textbf{+19.94} & \textbf{88.94$\pm$2.10} & 80.65$\pm$4.20 & \textbf{0.981} / \textbf{0.892} & \textbf{0.776} & 0.88 \\
+\texttt{E3} ($+1$\,beat) & RBF-SVM & 70.92 & 94.46$\pm$0.05 & +5.68 & 85.58$\pm$0.10 & +14.65 & 82.49$\pm$0.03 & 66.76$\pm$0.12 & 0.853 / 0.769 & 0.718 & 1.61 \\
+\texttt{E3} ($+1$\,beat) & 2D-CNN (STFT) & 78.34 & 94.34$\pm$0.40 & +1.89 & 85.51$\pm$1.02 & +7.17 & 82.97$\pm$1.89 & 68.00$\pm$4.32 & 0.960 / 0.843 & 0.715 & 1.78 \\
+\texttt{E3} ($+1$\,beat) & Random Forest & 69.94 & 93.68$\pm$0.20 & +8.02 & 84.06$\pm$0.43 & +14.11 & 82.01$\pm$0.27 & 66.67$\pm$0.36 & 0.926 / 0.790 & 0.684 & 13.38 \\
+\texttt{E3} ($+1$\,beat) & MLP (PyTorch) & 68.83 & 90.29$\pm$1.18 & +9.73 & 80.87$\pm$1.10 & +12.04 & 87.42$\pm$1.49 & \textbf{83.65$\pm$4.94} & 0.955 / 0.818 & 0.637 & \textbf{0.83} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Three-Seed ($\{42,123,2026\}$) Three-Class Uncapped DS2 Results---Mean $\pm$ SD ($N=41{,}889$, \texttt{def} \& \texttt{jnt})}
+\label{tab:ms3_3c}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrrrr@{}}
+\toprule
+\textbf{Reg.} & \textbf{Model} & \textbf{Rule} & \textbf{Acc.\ (\%)} & \textbf{MF1 (\%)} & \textbf{$\Delta$MF1} & \textbf{Bal.\ Acc} & \textbf{S-Rec (\%)} & \textbf{S-Prec} & \textbf{S-F1 (\%)} & \textbf{V-Rec} & \textbf{S-AUC} \\
+\midrule
+\texttt{E2} & MLP (PyTorch) & \texttt{def} & 91.54$\pm$1.53 & \textbf{73.42$\pm$2.59} & \textbf{+30.20} & 78.71$\pm$1.75 & \textbf{49.49$\pm$7.14} & 36.74 & \textbf{41.77$\pm$4.18} & 93.20 & \textbf{0.919} \\
+\texttt{E2} & MLP (PyTorch) & \texttt{jnt} & 89.59$\pm$2.25 & 72.17$\pm$4.49 & +28.96 & \textbf{81.33$\pm$2.79} & \textbf{60.91$\pm$8.02} & 31.15 & \textbf{40.92$\pm$7.22} & 92.32 & \textbf{0.919} \\
+\texttt{E2} & ResNet18-1D & \texttt{def} & 94.21$\pm$0.51 & 73.13$\pm$0.53 & +24.82 & 72.46$\pm$1.11 & 24.28$\pm$5.08 & 44.27 & 31.25$\pm$5.11 & 95.61 & 0.899 \\
+\texttt{E2} & ResNet18-1D & \texttt{jnt} & 93.01$\pm$1.14 & \textbf{74.37$\pm$0.93} & +26.05 & 76.35$\pm$4.35 & 40.14$\pm$13.42 & 35.43 & 36.88$\pm$7.08 & 93.36 & 0.899 \\
+\texttt{E2} & MLP (sklearn) & \texttt{def} & 94.27$\pm$0.22 & 71.04$\pm$2.24 & +27.83 & 69.90$\pm$1.48 & 17.29$\pm$5.55 & 36.58 & 23.39$\pm$6.58 & 94.39 & 0.917 \\
+\texttt{E2} & MLP (sklearn) & \texttt{jnt} & 94.09$\pm$0.20 & 72.56$\pm$2.00 & +29.35 & 71.65$\pm$1.42 & 23.17$\pm$5.84 & 36.11 & 28.11$\pm$5.48 & 94.25 & 0.917 \\
+\texttt{E2} & RBF-SVM & \texttt{def} & \textbf{94.64$\pm$0.02} & 70.05$\pm$0.03 & +20.59 & 68.63$\pm$0.11 & 11.62$\pm$0.06 & 31.06 & 16.91$\pm$0.06 & \textbf{95.67} & 0.744 \\
+\texttt{E2} & 2D-CNN (STFT) & \texttt{def} & 92.65$\pm$1.92 & 69.15$\pm$1.48 & +12.98 & 67.76$\pm$1.27 & 22.04$\pm$7.86 & 31.76 & 24.09$\pm$3.68 & 84.41 & 0.873 \\
+\texttt{E2} & 2D-CNN (STFT) & \texttt{jnt} & 90.63$\pm$3.22 & 69.80$\pm$1.92 & +13.64 & 70.59$\pm$1.35 & 38.35$\pm$9.08 & 25.10 & 29.17$\pm$3.10 & 79.23 & 0.873 \\
+\texttt{E2} & Random Forest & \texttt{def} & 93.67$\pm$0.26 & 65.21$\pm$0.52 & +16.38 & 65.97$\pm$0.32 & 6.89$\pm$0.17 & \textbf{47.88} & 12.03$\pm$0.41 & 93.05 & 0.610 \\
+\midrule
+\texttt{E3} & MLP (sklearn) & \texttt{def} & \textbf{94.66$\pm$0.29} & \textbf{74.70$\pm$4.56} & \textbf{+31.49} & 73.10$\pm$4.97 & 28.39$\pm$16.34 & 43.38 & 33.77$\pm$15.21 & 92.86 & \textbf{0.937} \\
+\texttt{E3} & MLP (sklearn) & \texttt{jnt} & \textbf{94.52$\pm$0.24} & \textbf{76.67$\pm$4.15} & \textbf{+33.46} & 76.37$\pm$5.82 & 38.57$\pm$19.32 & \textbf{44.00} & 40.39$\pm$13.96 & 93.16 & \textbf{0.937} \\
+\texttt{E3} & MLP (PyTorch) & \texttt{def} & 90.83$\pm$1.47 & 74.20$\pm$3.71 & +30.99 & \textbf{81.91$\pm$4.77} & \textbf{61.69$\pm$13.32} & 33.89 & \textbf{43.69$\pm$10.68} & 91.89 & 0.925 \\
+\texttt{E3} & MLP (PyTorch) & \texttt{jnt} & 90.16$\pm$0.71 & 72.43$\pm$1.22 & +29.22 & 81.06$\pm$4.45 & 58.02$\pm$13.03 & 33.22 & 42.23$\pm$8.42 & 93.75 & 0.925 \\
+\texttt{E3} & 2D-CNN (STFT) & \texttt{def} & 91.15$\pm$1.59 & 70.02$\pm$3.67 & +13.86 & 71.20$\pm$4.30 & 34.87$\pm$9.27 & 30.52 & 31.68$\pm$11.88 & 84.24 & 0.879 \\
+\texttt{E3} & 2D-CNN (STFT) & \texttt{jnt} & 90.26$\pm$3.84 & 69.72$\pm$5.44 & +13.55 & 70.30$\pm$5.60 & 41.68$\pm$4.93 & 27.97 & 32.49$\pm$12.31 & 75.28 & 0.879 \\
+\texttt{E3} & RBF-SVM & \texttt{def} & 94.39$\pm$0.06 & 69.72$\pm$0.19 & +20.26 & 68.53$\pm$0.13 & 11.46$\pm$0.19 & 26.34 & 15.97$\pm$0.34 & \textbf{95.81} & 0.759 \\
+\texttt{E3} & Random Forest & \texttt{def} & 94.17$\pm$0.30 & 66.37$\pm$0.74 & +17.54 & 66.56$\pm$0.14 & 7.03$\pm$0.37 & 44.41 & 12.14$\pm$0.60 & 94.24 & 0.670 \\
+\bottomrule
+\multicolumn{12}{@{}l@{}}{\tiny Peak single seeds: \texttt{E3} MLP (sklearn) seed~123 hit 94.79\% Acc / 81.25\% MF1 / 60.2\% S-Rec (\texttt{jnt}); \texttt{E2} MLP (PyTorch) seed~2026 hit 92.18\% / 77.07\% / 66.7\% S-Rec ($+0$\,ms). All 22/22 multi-seed means improve over legacy baselines.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig13_real_ds2_multiseed3_stability.pdf}
+\caption{Three-seed ($\{42,123,2026\}$) stability (mean $\pm$ 1\,SD, \texttt{ddof=1}) with individual seed dots on real MIT-BIH DS2 ($N=41{,}889$): (A)~binary Macro-F1, (B)~three-class Macro-F1, and (C)~three-class \texttt{S}-class sensitivity vs.\ legacy morphology-only baseline.}
+\label{fig:ms3_stability}
+\end{figure*}
+
+Three-seed aggregation catches a critical single-seed ranking flip: on seed~42 alone, strictly causal \texttt{E2} binary ranked 2D-CNN (STFT) first (88.97\% MF1) above MLP (sklearn) (85.69\%), whereas across $\{42,123,2026\}$ \textbf{MLP (sklearn) leads decisively} (88.44$\pm$2.67\%, peak seed~123: 95.95\% Acc / 91.01\% MF1), followed by near-deterministic RBF-SVM (86.01$\pm$0.03\%). Meanwhile, equal-weight soft-vote ensembles (seed~42, zero DS2 tuning; \texttt{real\_ds2\_softvote\_ensembles.csv}) elevate binary peak to 95.31\% Acc / 88.57\% MF1 (\texttt{E3 All5\_Full}, MCC 0.772) and three-class peaks to \textbf{78.59\% MF1} / 80.42\% BalAcc / 48.08\% S-Rec / 47.45\% S-Prec (\texttt{E1 Top3\_E1}: MLP+MLP-PT+IncTime, S-AUC 0.964), 94.92\% / 78.40\% (\texttt{E3 Top3\_Fast\_Full}), and \textbf{95.00\% / 76.27\%} strictly causal (\texttt{E2 3DL\_Causal}, S-Prec 48.53\%, $+0$\,ms).
+
+\section{Discussion}
+\subsection{Why Class Weighting Failed on \texttt{S} Beats}
+Five compounding causes explain universal \texttt{S}-class collapse: (1)~\emph{DS1 validation skew} placing 65.11\% (586/900) of DS1 \texttt{S} beats into validation, leaving 314 training \texttt{S} beats (107.2:1 \texttt{N:S}); (2)~\emph{narrow-QRS mimicry} of \texttt{N} beats due to normal His--Purkinje conduction; (3)~\emph{missing prematurity cues} because the 300\,ms pre-R window truncates before the preceding R-peak at $<200$\,bpm (confirmed by +20\,pp \texttt{S}-recall lift upon adding RR features); (4)~\emph{extreme gradient noise} under full inverse weight $w_S=38.81$ (driving 101.3 FP/TP in InceptionTime and 127.7 in BiLSTM); and (5)~\emph{unfiltered drift} masking low-amplitude P waves, where STFT log-magnitude pooling confers partial invariance.
+
+\subsection{Buffering Delay, Edge Readiness, and Clinical Scope}
+Our controlled timings reflect a server-class Xeon CPU with AVX-512, \emph{not} a low-power ARM Cortex-M MCU or wearable DSP; physical target-edge benchmarks (latency, peak SRAM, mJ/beat) remain future work. Crucially, the 600\,ms post-R window dominates response latency ($\approx 770\times$ 2D-CNN streaming compute), meaning real-time alerting speed is governed by window design rather than neural FLOPs. Clinically, although the enhanced protocol rescues \texttt{S}-class recall from 0.00\%--7.55\% up to 40\%--62\% mean (and 48\% precision via ensembling), moderate precision and inter-seed dispersion mean \textbf{none of these isolated-beat models is ready for autonomous clinical alerting}; they remain assistive Holter/pre-screening baselines.
+
+\subsection{Limitations}
+Key limitations include: (i)~compute-bounded uncapped coverage on 2 CPU cores (\texttt{InceptionTime} and \texttt{BiLSTM} evaluated across all peers under uniform cap-2500 \texttt{E1}, while uncapped 3-seed runs cover 6/8 models in \texttt{E2} and 5/8 in \texttt{E3}); (ii)~rare-\texttt{S} neural seed variance (5.1--19.3\,pp SD) given only 721 training and 179 validation \texttt{S} beats in \texttt{stratified\_ds1}; (iii)~38-record cohort without external datasets (INCART, SVDB, PTB-XL) or physical MCU/DSP measurements; and (iv)~ground-truth \texttt{.atr} R-peaks with \texttt{F}/\texttt{Q} classes excluded.
+
+\section{Conclusion}
+Across 38 two-lead MIT-BIH records ($N=41{,}889$ untouched DS2 test beats; 144/144 raw files SHA-256 verified), combining a forensic legacy audit with a harmonized 3-seed enhanced benchmark (82 model$\times$seed runs, 451 CM-verified rows) demonstrates that: (1)~legacy morphology-only classifiers suffer universal \texttt{S}-class collapse (0.00\%--7.55\% recall); (2)~a shared, leakage-free pipeline (\texttt{stratified\_ds1}, signal cleaning, per-beat z-norm, 3$\times$ minority augmentation, causal Huber patient-template + RR features, and val-only thresholding) improves 16/16 all-8 pairs in \texttt{E1} and 22/22 three-seed uncapped means with zero regressions, achieving \textbf{88.44$\pm$2.67\%} binary and \textbf{74.37$\pm$0.93\%} three-class macro-F1 strictly causally ($+0$\,ms, \texttt{E2}) and \textbf{88.76$\pm$1.42\%} / \textbf{76.67$\pm$4.15\%} with $+1$\,beat lookahead (\texttt{E3}); and (3)~all enhanced neural models execute under 4.7\,ms/beat end-to-end ($<0.8\%$ of the 600\,ms post-R buffer). Multi-seed reporting exposed single-seed ranking flips and rare-\texttt{S} sensitivity variance, underscoring that clinical translation requires record-wise multi-seed validation, shorter causal windows, automated QRS integration, external cross-database tests, and physical edge profiling.
+
+\appendix
+Figs.~\ref{fig:all_bin_cm} and~\ref{fig:all_3_cm} present complete audited confusion matrices across all seven classifiers ($N=41{,}889$).
+
+\begin{figure*}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{fig4_all_binary_confusion_matrices.pdf}
+\caption{Audited binary confusion matrices (\texttt{N} vs.\ \texttt{S+V}, $N=41{,}889$) for all seven models on DS2.}
+\label{fig:all_bin_cm}
+\end{figure*}
+
+\begin{figure*}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{fig9_all_three_class_confusion_matrices.pdf}
+\caption{Audited three-class confusion matrices (\texttt{N} vs.\ \texttt{S} vs.\ \texttt{V}, $N=41{,}889$) for all seven models on DS2.}
+\label{fig:all_3_cm}
+\end{figure*}
+
+\begin{figure*}[h]
+\centering
+\includegraphics[width=0.94\textwidth]{fig10_fair_unified_comparison.pdf}
+\caption{Unified fair cross-model comparison on DS2 ($N=41{,}889$, \texttt{revision/07\_fair\_comparison\_analysis.py}): (a)~binary operating-point mismatch (predicted alert load 7.3\%--29.6\% vs.\ 11.98\% prevalence); (b)~binary-to-three-class rank reversals (\texttt{MLP} \#1$\to$\#7 BalAcc, \texttt{ResNet18-1D} \#6$\to$\#1); (c)~three-profile composite scores (0--100); and (d)~paired single-thread binary and three-class E2E CPU latency isolating the 33--38$\times$ scikit-learn MLP wrapper overhead. Complete tables and the 10-axis confound audit appear in \texttt{revision/fair\_comparison\_report.pdf}.}
+\label{fig:fair_unified}
+\end{figure*}
+
+\begin{thebibliography}{18}
+\bibitem{moody2001} G. B. Moody and R. G. Mark, ``The impact of the MIT-BIH arrhythmia database,'' \emph{IEEE Eng. Med. Biol. Mag.}, vol. 20, no. 3, pp. 45--50, May--Jun. 2001, doi: 10.1109/51.932724.
+\bibitem{dechazal2004} P. de Chazal, M. O'Dwyer, and R. B. Reilly, ``Automatic classification of heartbeats using ECG morphology and heartbeat interval features,'' \emph{IEEE Trans. Biomed. Eng.}, vol. 51, no. 7, pp. 1196--1206, Jul. 2004, doi: 10.1109/TBME.2004.827359.
+\bibitem{luz2016} E. J. da S. Luz, W. R. Schwartz, G. C\'amara-Ch\'avez, and D. Menotti, ``ECG-based heartbeat classification for arrhythmia detection: A survey,'' \emph{Comput. Methods Programs Biomed.}, vol. 127, pp. 144--164, Apr. 2016, doi: 10.1016/j.cmpb.2015.12.008.
+\bibitem{kiranyaz2016} S. Kiranyaz, T. Ince, and M. Gabbouj, ``Real-time patient-specific ECG classification by 1-D convolutional neural networks,'' \emph{IEEE Trans. Biomed. Eng.}, vol. 63, no. 3, pp. 664--675, Mar. 2016, doi: 10.1109/TBME.2015.2468589.
+\bibitem{khan2023} F. Khan, X. Yu, Z. Yuan, and A. U. Rehman, ``ECG classification using 1-D convolutional deep residual neural network,'' \emph{PLOS ONE}, vol. 18, no. 4, Art. no. e0284791, 2023, doi: 10.1371/journal.pone.0284791.
+\bibitem{jing2021} E. Jing, H. Zhang, Z. Li, Y. Liu, Z. Ji, and I. Ganchev, ``ECG heartbeat classification based on an improved ResNet-18 model,'' \emph{Comput. Math. Methods Med.}, vol. 2021, Art. no. 6649970, 2021, doi: 10.1155/2021/6649970.
+\bibitem{ismailfawaz2020} H. Ismail Fawaz et al., ``InceptionTime: Finding AlexNet for time series classification,'' \emph{Data Min. Knowl. Discov.}, vol. 34, no. 6, pp. 1936--1962, Nov. 2020, doi: 10.1007/s10618-020-00710-y.
+\bibitem{he2016} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016, pp. 770--778, doi: 10.1109/CVPR.2016.90.
+\bibitem{hochreiter1997} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \emph{Neural Comput.}, vol. 9, no. 8, pp. 1735--1780, Nov. 1997, doi: 10.1162/neco.1997.9.8.1735.
+\bibitem{sokolova2009} M. Sokolova and G. Lapalme, ``A systematic analysis of performance measures for classification tasks,'' \emph{Inf. Process. Manag.}, vol. 45, no. 4, pp. 427--437, Jul. 2009, doi: 10.1016/j.ipm.2009.03.002.
+\bibitem{goldberger2000} A. L. Goldberger et al., ``PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals,'' \emph{Circulation}, vol. 101, no. 23, pp. e215--e220, Jun. 2000, doi: 10.1161/01.CIR.101.23.e215.
+\bibitem{ansari2023} Y. Ansari, O. Mourad, K. Qaraqe, and E. Serpedin, ``Deep learning for ECG arrhythmia detection and classification: An overview of progress for period 2017--2023,'' \emph{Front. Physiol.}, vol. 14, Art. no. 1246746, Sep. 2023, doi: 10.3389/fphys.2023.1246746.
+\bibitem{aami2012} Association for the Advancement of Medical Instrumentation, \emph{Testing and Reporting Performance Results of Cardiac Rhythm and ST Segment Measurement Algorithms}, ANSI/AAMI EC57:2012, 2012.
+\bibitem{pan1985} J. Pan and W. J. Tompkins, ``A real-time QRS detection algorithm,'' \emph{IEEE Trans. Biomed. Eng.}, vol. BME-32, no. 3, pp. 230--236, Mar. 1985.
+\bibitem{lin2017} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. (ICCV)}, 2017, pp. 2980--2988.
+\bibitem{chawla2002} N. V. Chawla, K. W. Bowyer, L. O. Hall, and W. P. Kegelmeyer, ``SMOTE: Synthetic minority over-sampling technique,'' \emph{J. Artif. Intell. Res.}, vol. 16, pp. 321--357, Jun. 2002.
+\bibitem{saito2015} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \emph{PLOS ONE}, vol. 10, no. 3, Art. no. e0118432, Mar. 2015.
+\bibitem{chicco2020} D. Chicco and G. Jurman, ``The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation,'' \emph{BMC Genomics}, vol. 21, Art. no. 6, Jan. 2020.
+\end{thebibliography}
+
+\end{document}
