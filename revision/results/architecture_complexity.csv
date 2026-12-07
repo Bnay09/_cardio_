@@ -1,0 +1,11 @@
+task,model,input_shape,trainable_params,buffer_elements,total_state_elements,fp32_param_memory_mb,serialized_pt_or_joblib_mb,macs_per_beat,flops_per_beat_2x_mac,notes
+binary,MLP,"(648,)",91393,0,91393,0.3486366271972656,1.4203,91200,182400,"sklearn MLPClassifier (128, 64) -> 1 out; weight dtype=['float32']; joblib includes optimizer moment vectors + imputer + scaler"
+binary,2D-CNN (STFT),"(2, 32, 32) from (2, 324)",60674,352,61026,0.23279571533203125,0.2414,3244160,6488320,"Excludes STFT (~32,640 real ops for 2x17 64-pt FFTs) + log1p + 32x32 bilinear resize"
+binary,InceptionTime,"(2, 324)",118786,1216,120002,0.45777130126953125,0.494,38050688,76101376,
+binary,ResNet18-1D,"(2, 324)",964226,4800,969026,3.6965408325195312,3.7343,14630272,29260544,
+binary,BiLSTM,"(324, 2)",134402,0,134402,0.5127029418945312,0.5188,42799360,85598720,
+three_class,MLP,"(648,)",91523,0,91523,0.3491325378417969,1.4223,91328,182656,"sklearn MLPClassifier (128, 64) -> 3 out; weight dtype=['float32']; joblib includes optimizer moment vectors + imputer + scaler"
+three_class,2D-CNN (STFT),"(2, 32, 32) from (2, 324)",60739,352,61091,0.23304367065429688,0.2417,3244224,6488448,"Excludes STFT (~32,640 real ops for 2x17 64-pt FFTs) + log1p + 32x32 bilinear resize"
+three_class,InceptionTime,"(2, 324)",118851,1216,120067,0.4580192565917969,0.4942,38050752,76101504,
+three_class,ResNet18-1D,"(2, 324)",964483,4800,969283,3.697521209716797,3.7353,14630528,29261056,
+three_class,BiLSTM,"(324, 2)",134531,0,134531,0.5131950378417969,0.5192,42799488,85598976,

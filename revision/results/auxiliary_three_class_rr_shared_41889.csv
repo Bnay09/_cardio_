@@ -1,0 +1,4 @@
+Model,TestSamples,Accuracy_pct,MacroF1_pct,NormalSensitivity_pct,S_Sensitivity_pct,V_Sensitivity_pct
+MLP + RR,41889.0,66.49,44.64,66.12,23.88,94.56
+Random Forest + RR,41889.0,88.99,54.14,93.16,0.39,90.73
+RBF-SVM + RR,41889.0,87.09,61.67,89.78,25.54,90.76
