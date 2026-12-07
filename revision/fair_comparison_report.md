@@ -24,7 +24,7 @@ A strictly fair comparison shows that **"which model is best?" depends directly 
 | **Profile B — High-Sens. Screening** | **MLP** (`98.6 / 100`) | InceptionTime (`97.5`) | **ResNet18-1D** (`91.9 / 100`) | 2D-CNN (`81.9`) |
 | **Profile C — Low-Alarm Compact** | **2D-CNN (STFT)** (`100.0 / 100`) | RBF-SVM (`49.7`) | **2D-CNN (STFT)** (`100.0 / 100`) | BiLSTM (`53.5`) |
 
-*\*Critical fairness caveat:* scikit-learn's `.joblib` inflates `MLP` disk size **4.07×** by bundling Adam moment vectors (`m, v`), imputer, and scaler (`1.422 MB` vs. `0.349 MB` raw FP32 weights), and its Python input-validation wrapper slows single-beat (`B=1`) inference **32.9× (binary) / 38.0× (3-class)** compared to pure NumPy FP32 matrix multiplication! Furthermore, RBF-SVM and Random Forest lack raw trained `.joblib` checkpoints for re-timing (`Pending` local run of `03_multiseed_benchmark.py`).
+*\*Critical fairness caveat:* scikit-learn's `.joblib` inflates `MLP` disk size **4.07×** by bundling Adam moment vectors (`m, v`), imputer, and scaler (`1.422 MB` vs. `0.349 MB` raw FP32 weights), and its Python input-validation wrapper slows single-beat (`B=1`) inference **32.9× (binary) / 38.0× (3-class)** compared to pure NumPy FP32 matrix multiplication! Exact `paper_ds1` re-fits for RBF-SVM and Random Forest (`revision/11_fill_classical_latency_and_prauc.py`, reproducing legacy `.joblib` sizes `7.434 / 7.417 / 21.117 / 8.252 MB` and DS2 accuracy/Macro-F1 identically to 3 decimal places) are included directly in Section 6 below.
 
 ![Unified Fair Cross-Model Comparison](figures/fig10_fair_unified_comparison.png)  
 *Figure 1 (`fig10_fair_unified_comparison.png`). Four-panel unified fair comparison on DS2 (`N = 41,889`): (a) binary Sensitivity–Specificity operating-point mismatch (bubble area ∝ predicted alert rate, 7.3%–29.6% vs. 11.98% true prevalence); (b) binary-to-three-class rank reversals (`MLP` #1→#7 BalAcc, `ResNet18-1D` #6→#1); (c) composite rankings across three transparent clinical weighting profiles; and (d) paired single-thread binary and three-class E2E CPU latency isolating the 33–38× scikit-learn MLP wrapper overhead.*
@@ -150,14 +150,18 @@ To eliminate metric cherry-picking, each indicator is min–max normalized acros
 | **Binary** | **ResNet18-1D** | 964,226 (4,800) | 3.697 | 3.734 (1.01×) | 14.63 | 0.0105 / 1.7333 / **1.7452** | 0.6% | 0.5296 | 2.0762 | 0.2978 |
 | **Binary** | **InceptionTime** | 118,786 (1,216) | 0.458 | 0.494 (1.08×) | 38.05 | 0.0103 / 2.6189 / **2.6329** | 0.4% | 2.4678 | 4.0831 | 1.3329 |
 | **Binary** | **BiLSTM** | 134,402 (0) | 0.513 | 0.519 (1.01×) | 42.80 | 0.0135 / 3.3202 / **3.3363** | 0.4% | 1.5811 | 4.7025 | 1.6117 |
-| **Binary** | *RBF-SVM / RF* | *data-dep.* | *Pend.* | *7.434 / 7.417* | *Pend.* | *Pending trained `.joblib`* | — | *Pend.* | *Pend.* | *Pend.* |
+| **Binary** | **RBF-SVM** *(unw.)* | 1,494 SVs × 648 | 3.699 | 7.434 (2.01×) | 0.97 | 0.2960 / 0.5309 / **0.8435** | 35.1% | 0.3976 | 0.8651 | 0.4004 |
+| **Binary** | **Random Forest** *(unw.)* | 200 trees (95,964) | 2.196 | 7.417 (3.38×) | 7.1k cmp | 0.3413 / 7.4529 / **7.7700** | 4.4% | 0.0817 | 33.3981† | 0.3457 |
 | **3-Class** | **MLP (NumPy FP32)** | 91,523 (0) | 0.349 | *0.349 (1.00×)* | 0.09 | 0.0027 / 0.0128 / **0.0154** | 17.4% | **0.0024** | **0.0160** | **0.0028** |
 | **3-Class** | **MLP (sklearn)** | 91,523 (0) | 0.349 | 1.422 (4.07×) | 0.09 | 0.3457 / 0.2322 / **0.5864** | 59.0% | 0.0144 | 0.5905 | 0.0130 |
 | **3-Class** | **2D-CNN (STFT)** | **60,739** (352) | **0.233** | **0.242** (1.04×) | 3.24 | 0.1679 / 0.6091 / **0.7834** | 21.4% | 0.3054 | 0.7457 | 0.1773 |
 | **3-Class** | **ResNet18-1D** | 964,483 (4,800) | 3.698 | 3.735 (1.01×) | 14.63 | 0.0104 / 1.7272 / **1.7404** | 0.6% | 0.5203 | 2.1715 | 0.3130 |
 | **3-Class** | **InceptionTime** | 118,851 (1,216) | 0.458 | 0.494 (1.08×) | 38.05 | 0.0123 / 2.9230 / **2.9372** | 0.4% | 2.3733 | 5.3189 | 1.2626 |
 | **3-Class** | **BiLSTM** | 134,531 (0) | 0.513 | 0.519 (1.01×) | 42.80 | 0.0164 / 3.7494 / **3.7646** | 0.4% | 1.6092 | 7.4036 | 1.2871 |
-| **3-Class** | *RBF-SVM / RF* | *data-dep.* | *Pend.* | *21.117 / 8.252* | *Pend.* | *Pending trained `.joblib`* | — | *Pend.* | *Pend.* | *Pend.* |
+| **3-Class** | **RBF-SVM** *(bal.)* | 4,238 SVs × 648 | 10.508 | 21.117 (2.01×) | 2.75 | 0.2998 / 1.4819 / **1.7952** | 16.7% | 1.3423 | 1.8158 | 1.3528 |
+| **3-Class** | **Random Forest** *(unw.)* | 200 trees (97,174) | 2.595 | 8.252 (3.18×) | 7.5k cmp | 0.3268 / 7.5876 / **7.9158** | 4.1% | 0.0817 | 33.4783† | 0.2620 |
+
+*†At `B=1`, `RandomForest(n_jobs=2)` incurs heavy joblib thread-pool dispatch overhead (`33.4 ms` vs `7.8–7.9 ms` single-threaded). `FP32 MB` for SVM/RF reports FP32-equivalent tensor memory (native `float64` is 2×; source: `revision/results/classical_paper_ds1_complexity_latency.csv`).*
 
 *Note on PyTorch `MLP1D` (`models/mlp.py`):* Our newly added `MLP1D` (`648 → 128 → 64 → C`, optional `rr_dim`, `91,458` binary / `91,523` 3-class params, `0.349 MB` FP32, `0.352 MB` `.pt` checkpoint) gives the MLP the **exact same PyTorch runtime, optimizer, scheduler, and checkpoint serialization** as all 1D and 2D deep models (~`0.046 ms` streaming `B=1` E2E verified during smoke test!). Also remember that in online streaming, **600.0 ms post-R buffering wait** dominates all compute latencies (`~770×` 2D-CNN `B=1` E2E!).
 

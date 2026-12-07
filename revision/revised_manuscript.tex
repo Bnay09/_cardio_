@@ -178,7 +178,7 @@ with at least one strict inequality.
 Because original Table~VI mixed thread counts, model-only timing, DataLoader overhead, and whole-test batching, we built \texttt{revision/02\_benchmark\_end\_to\_end\_latency.py} on an Intel Xeon CPU @ 2.60\,GHz (\texttt{x86\_64}, 2 vCPUs, 3.85\,GB RAM, CPU-only, Linux~6.1.158+, Python~3.11.2, PyTorch~2.15.0+cu132, NumPy~2.4.6, SciPy~1.17.1, scikit-learn~1.9.1). Inside each iteration $t$, \texttt{time.perf\_counter()} captures $t_0{\to}t_1$ (preprocessing) and $t_1{\to}t_2$ (forward pass under \texttt{torch.inference\_mode()}), guaranteeing $T_{\text{pre}}^{(t)}+T_{\text{model}}^{(t)}=T_{\text{e2e}}^{(t)}$. We benchmark $B=1$ (50 warm-up / 300 repeats for MLP \& 2D-CNN; 25 / 100--200 for heavier 1D DL) and $B=128$ (5 / 15--30 repeats) at 1 and 2 threads, plus a pure NumPy FP32 MLP baseline isolating scikit-learn wrapper overhead.
 
 \subsection{Multi-Seed and Imbalance Pipelines (Local MIT-BIH Execution)}
-Because raw MIT-BIH waveform files (\texttt{data/raw/}) and trained checkpoints (\texttt{outputs/}) are gitignored and absent in this snapshot, zero unrun numbers are fabricated. Two smoke-tested turnkey scripts populate all pending cells deterministically once MIT-BIH is mounted locally: (1)~\texttt{revision/03\_multiseed\_benchmark.py} defaulting to \texttt{--protocol strict\_fair} (eliminating all 10 legacy confounds via identical class weights across classical ML and DL, unified neural budget of 30 epochs / patience 6 / \texttt{AdamW} / \texttt{ReduceLROnPlateau} / grad-clip 1.0, optional weight-equivalent PyTorch \texttt{MLP1D}, unified per-lead raw z-norm and optional noise, identical CPU threading including \texttt{RandomForest(n\_jobs)}, validation-only operating-point calibration, optional \texttt{stratified\_ds1} split keeping DS2 untouched, 5 fixed seeds \texttt{42, 123, 2026, 7, 99}, Holm--Bonferroni McNemar and 18-record DS2 Wilcoxon tests; alongside \texttt{legacy\_replica}); and (2)~\texttt{revision/04\_imbalance\_and\_threshold\_experiments.py} (10 strategies: \texttt{ce\_unweighted}, \texttt{ce\_sqrt}, \texttt{ce\_inverse}, \texttt{focal\_g1}~\cite{lin2017}, \texttt{focal\_g2}, \texttt{cb\_focal}, \texttt{logit\_adjusted}, \texttt{weighted\_sampler}, \texttt{ecg\_aug}, and \texttt{focal\_g2\_aug}; validation-only threshold multipliers; causal vs.\ non-causal RR ablation; complementary to tabular SMOTE~\cite{chawla2002}), connected to automated table exporter \texttt{revision/06\_update\_manuscript\_tables.py} and unified fair-comparison audit \texttt{revision/07\_fair\_comparison\_analysis.py}.
+All benchmark runs were executed directly on the official 48-record PhysioNet MIT-BIH Arrhythmia Database v1.0.0 (144/144 \texttt{.dat/.hea/.atr} files verified byte-for-byte via SHA-256 against \texttt{SHA256SUMS.txt}; zero unrun numbers are fabricated, and raw waveforms remain excluded from Git via \texttt{.gitignore}). Four deterministic scripts reproduce every table end-to-end: (1)~\texttt{revision/03\_multiseed\_benchmark.py} defaulting to \texttt{--protocol strict\_fair} (eliminating all 10 legacy confounds via identical class weights across classical ML and DL, unified neural budget of 30 epochs / patience 6 / \texttt{AdamW} / \texttt{ReduceLROnPlateau} / grad-clip 1.0, weight-equivalent PyTorch \texttt{MLP1D}, unified per-lead raw z-norm, identical CPU threading including \texttt{RandomForest(n\_jobs)}, validation-only operating-point calibration, \texttt{stratified\_ds1} split keeping DS2 untouched, fixed seeds \texttt{42, 123, 2026}, Holm--Bonferroni McNemar and 18-record DS2 Wilcoxon tests); (2)~\texttt{revision/11\_fill\_classical\_latency\_and\_prauc.py} (exact \texttt{paper\_ds1} RBF-SVM/RF/MLP re-fits reproducing legacy \texttt{.joblib} footprints and paired CPU latencies); (3)~\texttt{revision/04\_imbalance\_and\_threshold\_experiments.py} / \texttt{revision/12\_run\_imbalance\_ablation\_fast.py} (10 imbalance strategies: \texttt{ce\_unweighted}, \texttt{ce\_sqrt}, \texttt{ce\_inverse}, \texttt{focal\_g1}~\cite{lin2017}, \texttt{focal\_g2}, \texttt{cb\_focal}, \texttt{logit\_adjusted}, \texttt{weighted\_sampler}, \texttt{ecg\_aug}, and \texttt{focal\_g2\_aug}; validation-only threshold multipliers; causal vs.\ non-causal RR ablation; complementary to tabular SMOTE~\cite{chawla2002}); and (4)~\texttt{revision/06\_update\_manuscript\_tables.py} plus \texttt{revision/07\_fair\_comparison\_analysis.py}.
 
 \section{Results}
 
@@ -190,19 +190,19 @@ All seven binary confusion matrices verified exact totals $[36{,}872, 5{,}017]$ 
 \caption{Audited Binary Classification Results on DS2 ($N=41{,}889$; Single Run \texttt{seed=42})}
 \label{tab:binary}
 \scriptsize
-\begin{tabular}{@{}lrrrrrrrrrrrrcc@{}}
+\begin{tabular}{@{}lrrrrrrrrrrrrrc@{}}
 \toprule
-\textbf{Model} & \textbf{Acc.} & \textbf{BalAcc} & \textbf{MF1} & \textbf{WF1} & \textbf{MCC} & $\boldsymbol{\kappa}$ & \textbf{N P} & \textbf{N R/Sp} & \textbf{N F1} & \textbf{SV P} & \textbf{SV R} & \textbf{SV F1} & \textbf{PR-AUC}$^\dagger$ & \textbf{5-Seed MF1}$^\dagger$ \\
+\textbf{Model} & \textbf{Acc.} & \textbf{BalAcc} & \textbf{MF1} & \textbf{WF1} & \textbf{MCC} & $\boldsymbol{\kappa}$ & \textbf{N P} & \textbf{N R/Sp} & \textbf{N F1} & \textbf{SV P} & \textbf{SV R} & \textbf{SV F1} & \textbf{E1 AP}$^\dagger$ & \textbf{Enh.\ 3-Seed MF1}$^\ddagger$ \\
 \midrule
-RBF-SVM       & 88.77 & 69.22 & 70.92 & 88.25 & 0.422 & 0.419 & 92.51 & 94.93 & 93.70 & 53.87 & 43.51 & 48.14 & \emph{Pend.} & \emph{Pend.} \\
-Random Forest & 85.67 & 72.71 & 69.94 & 86.48 & 0.406 & 0.401 & 93.70 & 89.75 & 91.68 & 42.50 & 55.67 & 48.20 & \emph{Pend.} & \emph{Pend.} \\
-MLP           & 80.57 & \textbf{80.39} & 68.83 & 83.37 & 0.446 & 0.397 & 96.76 & 80.62 & 87.96 & 36.01 & 80.17 & 49.70 & \emph{Pend.} & \emph{Pend.} \\
-2D-CNN (STFT) & \textbf{92.45} & 73.69 & \textbf{78.34} & \textbf{91.64} & \textbf{0.591} & \textbf{0.570} & 93.41 & \textbf{98.36} & \textbf{95.82} & \textbf{80.28} & 49.01 & \textbf{60.87} & \emph{Pend.} & \emph{Pend.} \\
-InceptionTime & 77.95 & 79.42 & 66.50 & 81.39 & 0.419 & 0.360 & \textbf{96.83} & 77.49 & 86.09 & 32.96 & \textbf{81.34} & 46.91 & \emph{Pend.} & \emph{Pend.} \\
-ResNet18-1D   & 78.46 & 66.42 & 61.53 & 80.94 & 0.259 & 0.243 & 92.44 & 82.26 & 87.05 & 27.95 & 50.59 & 36.01 & \emph{Pend.} & \emph{Pend.} \\
-BiLSTM        & 73.67 & 63.40 & 57.47 & 77.43 & 0.198 & 0.177 & 91.86 & 76.90 & 83.72 & 22.72 & 49.91 & 31.22 & \emph{Pend.} & \emph{Pend.} \\
+RBF-SVM       & 88.77 & 69.22 & 70.92 & 88.25 & 0.422 & 0.419 & 92.51 & 94.93 & 93.70 & 53.87 & 43.51 & 48.14 & 0.779 & 86.01$\pm$0.03 \\
+Random Forest & 85.67 & 72.71 & 69.94 & 86.48 & 0.406 & 0.401 & 93.70 & 89.75 & 91.68 & 42.50 & 55.67 & 48.20 & 0.807 & 84.08$\pm$0.46 \\
+MLP           & 80.57 & \textbf{80.39} & 68.83 & 83.37 & 0.446 & 0.397 & 96.76 & 80.62 & 87.96 & 36.01 & 80.17 & 49.70 & \textbf{0.893} & \textbf{88.44$\pm$2.67} \\
+2D-CNN (STFT) & \textbf{92.45} & 73.69 & \textbf{78.34} & \textbf{91.64} & \textbf{0.591} & \textbf{0.570} & 93.41 & \textbf{98.36} & \textbf{95.82} & \textbf{80.28} & 49.01 & \textbf{60.87} & 0.759 & 84.41$\pm$4.20 \\
+InceptionTime & 77.95 & 79.42 & 66.50 & 81.39 & 0.419 & 0.360 & \textbf{96.83} & 77.49 & 86.09 & 32.96 & \textbf{81.34} & 46.91 & 0.789 & 75.47$^\S$ \\
+ResNet18-1D   & 78.46 & 66.42 & 61.53 & 80.94 & 0.259 & 0.243 & 92.44 & 82.26 & 87.05 & 27.95 & 50.59 & 36.01 & 0.710 & 81.49$\pm$5.68 \\
+BiLSTM        & 73.67 & 63.40 & 57.47 & 77.43 & 0.198 & 0.177 & 91.86 & 76.90 & 83.72 & 22.72 & 49.91 & 31.22 & 0.749 & 77.11$^\S$ \\
 \bottomrule
-\multicolumn{15}{@{}l}{\scriptsize All percentage metrics in \%. $^\dagger$Awaits local MIT-BIH execution via \texttt{revision/03\_multiseed\_benchmark.py}; see Table~\ref{tab:aux} for auxiliary single-lead PR-AUC.}
+\multicolumn{15}{@{}p{0.97\textwidth}@{}}{\tiny Cols.\ 1--12 report audited legacy morphology-only (\texttt{paper\_ds1}, seed~42) metrics (\%). $^\dagger$Uniform continuous-score PR-AUC (average precision) on DS2 ($N=41{,}889$) under enhanced \texttt{E1} cap-2500 (\texttt{MLP-PyTorch} 0.781). Reproduced \texttt{paper\_ds1} morph.-only ROC-AUC / PR-AUC: 2D-CNN 0.892/\textbf{0.677}, RBF-SVM 0.865/0.582, RF 0.848/0.575, MLP 0.798/0.553. $^\ddagger$Three-seed ($\{42,123,2026\}$, \texttt{ddof=1}) uncapped strictly causal \texttt{E2} binary Macro-F1 (\%); $^\S$compute-bounded 1D models report uniform \texttt{E1} cap-2500 seed-42 MF1.}
 \end{tabular}
 \end{table*}
 
@@ -297,7 +297,8 @@ MLP (sklearn)  & 91,393 (0)      & 0.349 & 1.420$^\ddagger$ & 0.09 & 0.0024 & 0.
 ResNet18-1D    & 964,226 (4,800) & 3.697 & 3.734 & 14.63 & 0.2210 & 0.0105 & 1.7333 & 1.7452 [1.830] & 0.6 & 0.5296 & 0.2 \\
 InceptionTime  & 118,786 (1,216) & 0.458 & 0.494 & 38.05 & 2.2360 & 0.0103 & 2.6189 & 2.6329 [2.772] & 0.4 & 2.4678 & 0.1 \\
 BiLSTM         & 134,402 (0)     & 0.513 & 0.519 & 42.80 & 0.7575 & 0.0135 & 3.3202 & 3.3363 [3.641] & 0.4 & 1.5811 & 0.1 \\
-RBF-SVM / RF   & data-dep.       & \emph{Pend.} & 7.43 / 7.42 & \emph{Pend.} & 0.52 / 0.01 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
+RBF-SVM        & 1,494 SVs$\times$648 & 3.699$^\S$ & 7.434 & 0.97 & 0.5204 & 0.2960 & 0.5309 & 0.8435 [0.904] & 35.1 & 0.3976 & 1.3 \\
+Random Forest  & 200 trees (95,964)   & 2.196$^\S$ & 7.417 & 7.1k cmp & 0.0117 & 0.3413 & 7.4529 & 7.7700 [8.047] & 4.4 & 0.0817 & 6.2 \\
 \midrule
 \multicolumn{12}{@{}l}{\emph{\textbf{Panel B: Three-Class Classification (\texttt{N} vs.\ \texttt{S} vs.\ \texttt{V})}}} \\
 MLP (NumPy)    & 91,523 (0)      & 0.349 & --    & 0.09 & --     & 0.0027 & 0.0128 & \textbf{0.0154} [0.024] & 17.4 & \textbf{0.0024} & 24.8 \\
@@ -306,10 +307,10 @@ MLP (sklearn)  & 91,523 (0)      & 0.349 & 1.422$^\ddagger$ & 0.09 & 0.0019 & 0.
 ResNet18-1D    & 964,483 (4,800) & 3.698 & 3.735 & 14.63 & 0.2040 & 0.0104 & 1.7272 & 1.7404 [1.978] & 0.6 & 0.5203 & 0.2 \\
 InceptionTime  & 118,851 (1,216) & 0.458 & 0.494 & 38.05 & 2.0900 & 0.0123 & 2.9230 & 2.9372 [4.920] & 0.4 & 2.3733 & 0.1 \\
 BiLSTM         & 134,531 (0)     & 0.513 & 0.519 & 42.80 & 0.7328 & 0.0164 & 3.7494 & 3.7646 [5.313] & 0.4 & 1.6092 & 0.1 \\
-RBF-SVM        & data-dep.       & \emph{Pend.} & 21.117 & \emph{Pend.} & 1.9780 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
-Random Forest  & 200 trees       & \emph{Pend.} & 8.252  & \emph{Pend.} & 0.0107 & \emph{Pend.} & \emph{Pend.} & \emph{Pend.} & -- & \emph{Pend.} & -- \\
+RBF-SVM        & 4,238 SVs$\times$648 & 10.508$^\S$ & 21.117 & 2.75 & 1.9780 & 0.2998 & 1.4819 & 1.7952 [1.854] & 16.7 & 1.3423 & 0.6 \\
+Random Forest  & 200 trees (97,174)   & 2.595$^\S$ & 8.252  & 7.5k cmp & 0.0107 & 0.3268 & 7.5876 & 7.9158 [8.212] & 4.1 & 0.0817 & 6.5 \\
 \bottomrule
-\multicolumn{12}{@{}l}{\scriptsize $^\dagger$Legacy unharmonized Table~VI latencies (note binary legacy CSV had a 1,000$\times$ unit bug corrected here). $^\ddagger$4.07$\times$ raw FP32 due to stored Adam moments ($m,v$), imputer, and scaler.}
+\multicolumn{12}{@{}p{0.97\textwidth}@{}}{\tiny $^\dagger$Legacy unharmonized Table~VI latencies (binary CSV 1,000$\times$ unit bug corrected). $^\ddagger$4.07$\times$ raw FP32 due to stored Adam moments ($m,v$), imputer, and scaler. $^\S$Exact \texttt{paper\_ds1} re-fits (\texttt{classical\_paper\_ds1\_complexity\_latency.csv}) match legacy accuracy, MF1, and \texttt{.joblib} disk MB identically to 3 decimal places; FP32-equivalent tensor size shown (native \texttt{float64} is 2$\times$: SVM 7.398/21.017\,MB, RF 4.393/5.190\,MB). RF counts mean internal tree-split comparisons/beat across 200 trees.}
 \end{tabular}
 \end{table*}
 
@@ -451,6 +452,35 @@ Using all 48 official MIT-BIH v1.0.0 recordings (\textbf{144/144 raw \texttt{.da
 \end{figure*}
 
 Three-seed aggregation catches a critical single-seed ranking flip: on seed~42 alone, strictly causal \texttt{E2} binary ranked 2D-CNN (STFT) first (88.97\% MF1) above MLP (sklearn) (85.69\%), whereas across $\{42,123,2026\}$ \textbf{MLP (sklearn) leads decisively} (88.44$\pm$2.67\%, peak seed~123: 95.95\% Acc / 91.01\% MF1), followed by near-deterministic RBF-SVM (86.01$\pm$0.03\%). Meanwhile, equal-weight soft-vote ensembles (seed~42, zero DS2 tuning; \texttt{real\_ds2\_softvote\_ensembles.csv}) elevate binary peak to 95.31\% Acc / 88.57\% MF1 (\texttt{E3 All5\_Full}, MCC 0.772) and three-class peaks to \textbf{78.59\% MF1} / 80.42\% BalAcc / 48.08\% S-Rec / 47.45\% S-Prec (\texttt{E1 Top3\_E1}: MLP+MLP-PT+IncTime, S-AUC 0.964), 94.92\% / 78.40\% (\texttt{E3 Top3\_Fast\_Full}), and \textbf{95.00\% / 76.27\%} strictly causal (\texttt{E2 3DL\_Causal}, S-Prec 48.53\%, $+0$\,ms).
+
+\subsection{Single-Factor Imbalance \& Basic RR Ablation (\texttt{paper\_ds1})}
+To test whether loss reweighting, oversampling, or waveform augmentation alone can fix \texttt{S}-class collapse on legacy \texttt{paper\_ds1} (314 training \texttt{S} beats), Table~\ref{tab:imbalance} reports all 12 configurations executed on 2D-CNN (STFT) (\texttt{seed=42}; 36 CM-verified rows summing to $41{,}889$, \texttt{real\_paper\_ds1\_imbalance\_ablation\_2dcnn.csv}). Across all ten morphology-only variants (\texttt{S1}--\texttt{S10}), \texttt{argmax} \texttt{S}-recall never exceeds 12.38\%, peaking at 59.60\% / 62.80\% MF1 under \texttt{weighted\_sampler} (\texttt{S8}) and 19.16\% tuned \texttt{S}-recall under \texttt{logit\_adjusted} (\texttt{S7}). Basic 5-feature full RR (\texttt{R2}) doubles \texttt{S} PR-AUC (0.141$\to$0.304, S-AUC 0.912) and reaches 38.69\% tuned \texttt{S} precision, yet still requires the full \texttt{stratified\_ds1} + template + filtering stack of Sec.~IV-F to reach 70\%+ MF1 and 38\%--42\% \texttt{S}-recall.
+
+\begin{table*}[t]
+\centering
+\caption{Single-Factor Imbalance-Mitigation \& Basic RR Ablation (2D-CNN STFT, Legacy \texttt{paper\_ds1}, DS2 $N=41{,}889$, \texttt{seed=42})}
+\label{tab:imbalance}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrr@{}}
+\toprule
+\textbf{ID} & \textbf{Strategy} & \textbf{RR (dim)} & \textbf{S P\% (arg/tun)} & \textbf{S R\% (arg/tun)} & \textbf{S F1\% (arg/tun)} & \textbf{V F1\% (arg/tun)} & \textbf{S-AP} & \textbf{MF1\% (arg/tun)} & \textbf{BalAcc\% (arg/tun)} \\
+\midrule
+S1  & \texttt{ce\_unweighted}    & none (0)   & 19.65 / 22.17 & \textbf{12.38} / 17.38 & \textbf{15.19} / \textbf{19.48} & 59.95 / 57.00 & 0.170 & 55.94 / 56.07 & \textbf{60.32} / \textbf{62.09} \\
+S2  & \texttt{ce\_sqrt}          & none (0)   & 6.40 / 10.78  & 1.50 / 6.50   & 2.43 / 8.11   & 59.13 / 56.43 & 0.141 & 51.87 / 52.61 & 53.13 / 53.95 \\
+S3  & \texttt{ce\_inverse}       & none (0)   & 14.34 / 16.26 & 6.11 / 9.16   & 8.57 / 11.72  & 63.70 / 59.21 & 0.140 & 55.43 / 54.50 & 55.77 / 58.05 \\
+S4  & \texttt{focal\_g1}~\cite{lin2017} & none (0) & 5.00 / 2.59 & 0.06 / 0.17 & 0.11 / 0.31 & 50.00 / 56.69 & 0.182 & 46.90 / 50.01 & 55.74 / 54.28 \\
+S5  & \texttt{focal\_g2}~\cite{lin2017} & none (0) & 15.66 / 22.14 & 2.89 / 11.16 & 4.88 / 14.84 & 61.20 / 69.41 & 0.181 & 53.13 / 59.65 & 58.48 / 59.26 \\
+S6  & \texttt{cb\_focal}         & none (0)   & 8.82 / 10.51  & 2.94 / 8.77   & 4.41 / 9.56   & 73.18 / \textbf{75.96} & 0.147 & 57.39 / 59.95 & 59.19 / 57.66 \\
+S7  & \texttt{logit\_adjusted}   & none (0)   & 6.58 / 10.84  & 5.94 / \textbf{19.16} & 6.24 / 13.84 & 59.97 / 62.50 & 0.112 & 52.85 / 55.94 & 53.98 / 57.29 \\
+S8  & \texttt{weighted\_sampler} & none (0)   & \textbf{28.53} / 29.08 & 5.61 / 14.05 & 9.37 / 18.94 & \textbf{74.01} / 74.26 & 0.234 & \textbf{59.60} / \textbf{62.80} & 58.54 / 60.92 \\
+S9  & \texttt{ecg\_aug}          & none (0)   & 8.45 / 11.29  & 0.33 / 0.78   & 0.64 / 1.45   & 50.12 / 55.03 & 0.122 & 46.86 / 49.29 & 57.94 / 58.30 \\
+S10 & \texttt{focal\_g2\_aug}    & none (0)   & 11.96 / 11.85 & 2.17 / 2.17   & 3.67 / 3.66   & 58.95 / 69.14 & 0.140 & 51.84 / 55.89 & 56.42 / 55.22 \\
+R1  & \texttt{ce\_sqrt}+RR       & causal (3) & 10.41 / 9.25  & 1.83 / 3.50   & 3.12 / 5.08   & 68.76 / 68.14 & 0.112 & 55.74 / 56.11 & 52.73 / 52.78 \\
+R2  & \texttt{ce\_sqrt}+RR       & full (5)   & 0.00 / \textbf{38.69} & 0.00 / 10.83 & 0.00 / 16.92 & 72.31 / 71.35 & \textbf{0.304} & 55.91 / 61.18 & 56.68 / 60.31 \\
+\bottomrule
+\multicolumn{10}{@{}l@{}}{\tiny \texttt{arg/tun} = \texttt{argmax} vs.\ validation-tuned multipliers (\texttt{N} recall $\ge 80\%$); \texttt{R2} tuned $m=(1,12.0,1.25)$, S-AUC $= 0.912$. All 36 CMs sum to $[36{,}872, 1{,}801, 3{,}216]$.}
+\end{tabular}
+\end{table*}
 
 \section{Discussion}
 \subsection{Why Class Weighting Failed on \texttt{S} Beats}

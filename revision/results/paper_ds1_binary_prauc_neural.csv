@@ -1,0 +1,2 @@
+model,seed,best_epoch,acc_pct,macro_f1_pct,roc_auc,pr_auc
+2D-CNN (STFT),42,4,91.68278068227936,76.79362852555033,0.8917771516527037,0.6771003922369155
