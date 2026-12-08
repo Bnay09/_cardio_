@@ -1,0 +1,64 @@
+ESP32-S3 revision audit: 62/62 checks passed
+
+[PASS] PDF has 10 pages — pages=10
+[PASS] PDF metadata title — Balancing Classification Performance and Computational Efficiency in ECG Arrhythmia Classification
+[PASS] PDF blank author — ''
+[PASS] PDF blank creator — ''
+[PASS] All pages A4
+[PASS] Monochrome text/vector content — []
+[PASS] Abstract <= 250 words — words=226
+[PASS] Contains 0.06%–5.94%
+[PASS] Contains 0.11%–6.24%
+[PASS] Contains 81.1 / 258.4
+[PASS] Contains 18.4 / 20.2
+[PASS] Contains N/L† / N/L†
+[PASS] Contains +2.19 and +13.41
+[PASS] Contains 0.349 MB
+[PASS] Contains 0.458 MB
+[PASS] Contains cloud-VM CPU
+[PASS] Contains Section IV-E
+[PASS] Contains BENCHMARK_DONE
+[PASS] Absent 'desktop CPU'
+[PASS] Absent 'correcting an earlier'
+[PASS] Absent 'fresh score-logged'
+[PASS] Absent 'uniquely Pareto-optimal'
+[PASS] Absent 'proving S-class'
+[PASS] Absent 'Original seed-42 neural'
+[PASS] Absent '�'
+[PASS] Absent '`'
+[PASS] Absent 'NaN'
+[PASS] 16 references present
+[PASS] Tables I–IX present/ordered — [6755, 7458, 12002, 17910, 23954, 29571, 34820, 40425, 46743]
+[PASS] Figures 1–10 present/ordered — [7902, 11753, 11869, 19110, 19215, 25361, 29337, 36279, 42275, 46336]
+[PASS] No doubled citations
+[PASS] Pending on-device cells retained
+[PASS] No out-of-page text blocks — []
+[PASS] DOCX title — Balancing Classification Performance and Computational Efficiency in ECG Arrhythmia Classification
+[PASS] DOCX blank author — ''
+[PASS] DOCX blank last_modified_by
+[PASS] DOCX has Table IX
+[PASS] DOCX has pending note
+[PASS] DOCX has corrected ranges
+[PASS] TEX has new title
+[PASS] TEX has ESP32 section
+[PASS] TEX no desktop CPU
+[PASS] Response PDF exists/3 pages — pages=3
+[PASS] Response blank author
+[PASS] Response blank creator
+[PASS] Response blank producer
+[PASS] Response contains Balancing Classification Performance
+[PASS] Response contains 0.06%–5.94%
+[PASS] Response contains 0.11%–6.24%
+[PASS] Response contains +2.19 and +13.41
+[PASS] Response contains 0.349 MB
+[PASS] Response contains 0.458 MB
+[PASS] Response contains 3.99e-6
+[PASS] Response contains N/L / N/L
+[PASS] Response contains [PENDING: COM6 capture]
+[PASS] Response contains 226 words
+[PASS] Response absent 'desktop CPU'
+[PASS] Response absent 'Title (unchanged)'
+[PASS] Response absent 'correcting an earlier'
+[PASS] Response absent 'NaN'
+[PASS] Response absent '�'
+[PASS] Response no out-of-page blocks — []
