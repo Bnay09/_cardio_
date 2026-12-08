@@ -1,0 +1,166 @@
+SIX-PAGE MANUSCRIPT AUDIT: 156/156 checks passed
+
+[PASS] PDF has exactly six pages — pages=6
+[PASS] Every page is A4 — 595.276 × 841.890 pt
+[PASS] Double-blind metadata — {'format': 'PDF 1.4', 'title': 'Balancing Classification Performance and Computational Efficiency in ECG Arrhythmia Classification', 'author': '', 'subject': 'IEEE Conference Double-Blind Manuscript', 'keywords': '', 'creator': '', 'producer': 'ReportLab PDF Library - (opensource)', 'creationDate': "D:20261208143042+00'00'", 'modDate': "D:20261208143042+00'00'", 'trapped': '', 'encryption': None}
+[PASS] Preserved original: conference_paper_esp32_revised.pdf — unchanged
+[PASS] Preserved original: conference_paper_esp32_revised.docx — unchanged
+[PASS] Preserved original: conference_paper_esp32_revised.tex — unchanged
+[PASS] Preserved original: response_to_reviewers.pdf — unchanged
+[PASS] Preserved original: response_to_reviewers.md — unchanged
+[PASS] Existing 10-page PDF retained — pages=10
+[PASS] Causal/alternate rewrite term absent: Decision Tree
+[PASS] Causal/alternate rewrite term absent: XGBoost
+[PASS] Causal/alternate rewrite term absent: 1D-ResNet
+[PASS] Causal/alternate rewrite term absent: 47-dimensional
+[PASS] Causal/alternate rewrite term absent: 22 records
+[PASS] Causal/alternate rewrite term absent: 256 Hz
+[PASS] Original model retained: RBF-SVM
+[PASS] Original model retained: InceptionTime
+[PASS] Original model retained: ResNet18-1D
+[PASS] Original model retained: BiLSTM
+[PASS] Original model retained: 2D-CNN (STFT)
+[PASS] Original result/protocol: 38 recordings
+[PASS] Original result/protocol: 41,889
+[PASS] Original result/protocol: 0.9 s at 360 Hz
+[PASS] Original result/protocol: 600 ms post-R buffering delay
+[PASS] Original result/protocol: 92.45%
+[PASS] Original result/protocol: 78.34%
+[PASS] Original result/protocol: 56.17%
+[PASS] Original result/protocol: 80.39%
+[PASS] Original result/protocol: 0.00%–7.55%
+[PASS] Original result/protocol: 0.241–0.242 MB
+[PASS] Reviewer-required content: per-class precision/recall/F1
+[PASS] Reviewer-required content: exact routing of all 1,801 true S beats
+[PASS] Reviewer-required content: single-feature S-vs-N ROC-AUC
+[PASS] Reviewer-required content: 0.562
+[PASS] Reviewer-required content: 0.988
+[PASS] Reviewer-required content: pre-RR ratio ROC-AUC 0.690
+[PASS] Reviewer-required content: pause ratio 0.742
+[PASS] Reviewer-required content: 64.5%–97.9%
+[PASS] Reviewer-required content: 39.40 ± 3.82%
+[PASS] Reviewer-required content: 50.89 ± 2.41%
+[PASS] Reviewer-required content: 3.61 ± 0.29%
+[PASS] Reviewer-required content: 72.26 ± 14.01%
+[PASS] Reviewer-required content: 2.19 and 13.41 sample-SD units
+[PASS] Reviewer-required content: 10-strategy 2D-CNN ablation
+[PASS] Reviewer-required content: 19.48%
+[PASS] Reviewer-required content: 62.80%
+[PASS] Reviewer-required content: 38.7% precision
+[PASS] Reviewer-required content: 2/13
+[PASS] Reviewer-required content: 76.74%
+[PASS] Reviewer-required content: 22.5%
+[PASS] Reviewer-required content: 0.168 ms
+[PASS] Reviewer-required content: 21.4%
+[PASS] Reviewer-required content: 0.084 ms
+[PASS] Reviewer-required content: 0.586 ms
+[PASS] Reviewer-required content: 59.0%
+[PASS] Reviewer-required content: 7.92 ms/beat
+[PASS] Reviewer-required content: 0.082 ms/beat
+[PASS] Reviewer-required content: 35.5× lower
+[PASS] Reviewer-required content: 0.349 MB
+[PASS] Reviewer-required content: 0.458 MB
+[PASS] Reviewer-required content: 38.05M MACs
+[PASS] Reviewer-required content: no evaluated isolated-beat model
+[PASS] Reviewer-required content: DS1 201 and DS2 202
+[PASS] Reviewer-required content: not a standalone arrhythmia detector
+[PASS] Timing protocol: t_pre
+[PASS] Timing protocol: t_mod
+[PASS] Timing protocol: t_e2e
+[PASS] Timing protocol: B = 1
+[PASS] Timing protocol: B = 128
+[PASS] Timing protocol: median
+[PASS] Timing protocol: P95
+[PASS] Timing protocol: Intel Xeon @ 2.60 GHz
+[PASS] Timing protocol: Python 3.11.2
+[PASS] Timing protocol: PyTorch 2.15.0
+[PASS] Timing protocol: scikit-learn 1.9.1
+[PASS] Timing protocol: NumPy 2.4.6
+[PASS] Timing protocol: SciPy 1.17.1
+[PASS] Timing protocol: joblib 1.6.0
+[PASS] Table I present
+[PASS] Table II present
+[PASS] Table III present
+[PASS] Table IV present
+[PASS] Table V present
+[PASS] Table VI present
+[PASS] Table VII present
+[PASS] Table VIII present
+[PASS] Table IX present
+[PASS] Equation (1) present
+[PASS] Equation (2) present
+[PASS] Equation (3) present
+[PASS] Reference [1] complete
+[PASS] Reference [2] complete
+[PASS] Reference [3] complete
+[PASS] Reference [4] complete
+[PASS] Reference [5] complete
+[PASS] Reference [6] complete
+[PASS] Reference [7] complete
+[PASS] Reference [8] complete
+[PASS] Reference [9] complete
+[PASS] Reference [10] complete
+[PASS] Reference [11] complete
+[PASS] Reference [12] complete
+[PASS] Reference [13] complete
+[PASS] Reference [14] complete
+[PASS] Reference [15] complete
+[PASS] Reference [16] complete
+[PASS] Retained original Fig. 2
+[PASS] Retained original Fig. 3
+[PASS] Retained original Fig. 5
+[PASS] Retained original Fig. 6
+[PASS] Retained original Fig. 7
+[PASS] Retained original Fig. 8
+[PASS] Retained original Fig. 9
+[PASS] Retained original Fig. 10
+[PASS] Redundant figure omitted without false citation: Fig. 1
+[PASS] Redundant figure omitted without false citation: Fig. 4
+[PASS] Eight retained figure images embedded — images=8
+[PASS] All 32 physical ESP32 table cells pending — rows=4
+[PASS] Raw COM6 statement present
+[PASS] No measured power claim
+[PASS] Qualified use of edge-ready — s post-R buffer remains dominant, and no “real-time,” “edge-ready,” or clinical-deployment claim is made. V. CONCLUSION 
+[PASS] Qualified use of real-time — ly: the 600 ms post-R buffer remains dominant, and no “real-time,” “edge-ready,” or clinical-deployment claim is made. 
+[PASS] Qualified use of real-time — rnal meter. [4] S. Kiranyaz, T. Ince, and M. Gabbouj, “Real-time patient-specific ECG classification by 1-D convolution
+[PASS] Page 1: no text outside media box — spans=0
+[PASS] Page 1: bottom margin — bottom=53.6 pt
+[PASS] Page 1: substantive content — chars=7345
+[PASS] Page 2: no text outside media box — spans=0
+[PASS] Page 2: bottom margin — bottom=49.6 pt
+[PASS] Page 2: substantive content — chars=7710
+[PASS] Page 3: no text outside media box — spans=0
+[PASS] Page 3: bottom margin — bottom=56.1 pt
+[PASS] Page 3: substantive content — chars=6443
+[PASS] Page 4: no text outside media box — spans=0
+[PASS] Page 4: bottom margin — bottom=91.9 pt
+[PASS] Page 4: substantive content — chars=7053
+[PASS] Page 5: no text outside media box — spans=0
+[PASS] Page 5: bottom margin — bottom=59.3 pt
+[PASS] Page 5: substantive content — chars=6419
+[PASS] Page 6: no text outside media box — spans=0
+[PASS] Page 6: bottom margin — bottom=56.2 pt
+[PASS] Page 6: substantive content — chars=4294
+[PASS] References end on page 6
+[PASS] DOCX opens
+[PASS] DOCX title
+[PASS] DOCX double blind
+[PASS] DOCX has initial page + five NEW_PAGE section breaks — sections=12
+[PASS] DOCX has eight retained figures — figures=8
+[PASS] DOCX retains physical pending cells — count=29
+[PASS] DOCX synchronized: 0.00%–7.55%
+[PASS] DOCX synchronized: 600 ms
+[PASS] DOCX synchronized: 39.40 ± 3.82%
+[PASS] DOCX synchronized: 19.48%
+[PASS] DOCX synchronized: 62.80%
+[PASS] DOCX synchronized: 76.74%
+[PASS] TeX source present
+[PASS] TeX synchronized pending
+
+PDF: conference_paper_6page.pdf — pages=6, bytes=1539303, sha256=33292199dfbfd7fb8f5e49db1d3f5bf4e0e5b1fe1062412acd127cc12c321a13
+DOCX: conference_paper_6page.docx — bytes=1302885, sha256=d8716df5967c8138d3eb3e41adf342bbbaf0a1fd97c64093a3de0fb05660c992
+TEX: conference_paper_6page.tex — bytes=43145, sha256=e9711736f9e26674b8a9a59ddf1117765a912d318137b560efd668d191546542
+Preserved 10-page PDF sha256=2473b9776cde6d31627c71cc5d3d124a3275b7a39ab29f6e82164ef6a67259e1
+Note: PDF is the verified fixed six-page A4 rendering. DOCX mirrors the six NEW_PAGE sections; Word may repaginate on open.
+Figures 1 (workflow) and 4 (binary confusion matrix) are omitted as redundant with the methods/Table IV; the other eight original figures, all nine tables, three equations, and sixteen references are retained with original numbering.
+All physical ESP32-S3 results remain [PENDING: COM6 capture].
