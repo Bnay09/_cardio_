@@ -1,112 +1,67 @@
-# NCCI 2026 — Point-by-Point Response to Reviewers
+# Point-by-Point Response to Reviewers
+**Manuscript Title (unchanged):** *Balancing Clinical Performance and Computational Efficiency in Electrocardiogram Arrhythmia Classification*
 
-- **Manuscript:** *Balancing Clinical Performance and Computational Efficiency in Isolated Two-Lead ECG Heartbeat Classification*
-- **Submission ID:** `02J41Q8G`
-- **Decision:** Marginally Accept (Revision Deadline: December 10, 2026)
-- **Length & Format:** 7 pages, A4 IEEE two-column, double-blind (matching original submission)
-- **Addressed to:** Dr. Gajendra Sharma (`gajendra.sharma@ku.edu.np`) & NCCI 2026 Program Committee
+We thank the reviewers for their constructive feedback. We conducted a **targeted, surgical revision** keeping the exact original title, paper structure, voice, seven-model benchmark, and references `[1]`–`[12]`, while adding every requested metric, analysis, protocol detail, clarification, and audit fix.
 
-Dear Dr. Gajendra Sharma and Reviewers,
+## Comment 1 — S-Class Collapse, Per-Class Metrics & Clinical Claims
+> **Reviewer:** Report per-class precision, recall, and F1-score more prominently in the main results; provide a clearer technical explanation of why class weighting failed to resolve S-class collapse; moderate clinical suitability claims.
 
-Thank you for the thorough, constructive review of our submission. We have carefully **revised** (rather than rewritten) our original 7-page manuscript to address every Reviewer Comment (1–5) and editorial bullet point (1–4) with new multi-seed float32 baselines, complete per-class metrics, quantitative morphological-overlap evidence, exact paired single-thread CPU latency measurements, verified 2021–2026 references, and strictly moderated clinical and hardware claims.
+**Response:** Done (without rewriting the paper). (a) Complete per-class Precision, Recall (Sensitivity), and F1-score are now reported prominently inside the main results tables: Table IV (binary: N and S+V P/R/F1) and Table V (three-class: N, S, and V P/R/F1 plus exact routing of all 1,801 true S beats), accompanied by the readable per-class heatmap in Fig. 6(b) and S-beat error breakdown in Fig. 7(b). (b) Section IV-B now gives a quantitative three-part technical explanation of why inverse-frequency / sqrt weighting failed: (1) training scarcity (586/900 = 65.11% of DS1 S beats lie in the four validation records, leaving only 314 training S beats, 0.86%, N:S = 107.2:1 vs. 1,801 in DS2); (2) physiological QRS overlap without RR intervals (direct DS2 measurement: same-record MLII QRS Pearson correlation median 0.995 for N vs. 0.993 for S, ROC-AUC = 0.562 near chance, compared with V median 0.620 / AUC = 0.988; whereas pre-RR ratio AUC = 0.690 and pause ratio = 0.742); and (3) gradient amplification without separability (38.8× / 6.2× loss weights produce 894–4,762 false S alarms across the six models predicting S, 12.0–127.7 FP/TP, with 64.5%–97.9% of true S beats absorbed into N). (c) All clinical claims in the Abstract, Section IV-D, and Conclusion have been explicitly moderated to state that none of the evaluated isolated-beat models is suitable for standalone clinical deployment.
 
----
+*Location in revised manuscript:* Abstract; Sec. IV-A–B, IV-D; Tables IV–V; Figs. 6–7; Sec. V.
 
-## Comment 1: Supraventricular (S) Class Collapse, Per-Class Metrics & Clinical Claims
+## Comment 2 — Fair End-to-End Latency, Timing Protocol, Environment & Edge Claims
+> **Reviewer:** Measure and report preprocessing overhead (especially STFT) and total end-to-end latency per beat; specify batch size, warm-up passes, repetitions, and complete hardware/software specs; temper edge-device readiness claims.
 
-> **Reviewer request:** Address the severe failure in S-class detection (0–7.55% recall), report complete per-class Precision, Recall, and F1 in the main text, explain technically why S-class detection collapses under isolated morphology and class weighting, and moderate clinical readiness claims.
+**Response:** Done. (a) Table VIII (upgraded original Table VI) and Fig. 9 now report controlled single-thread desktop CPU preprocessing, model forward, and end-to-end (median & P95) latency per beat for all seven models at both streaming (B = 1) and batched (B = 128), plus the isolated 5-stage STFT preprocessing profile. At B = 1 (3-class), 2D-CNN STFT preprocessing adds 0.168 ms median (21.4% of 0.783 ms E2E; binary: 0.165 ms / 22.5% of 0.734 ms), MLP imputation/scaling adds 0.346 ms (59.0% of 0.586 ms E2E; pure NumPy FP32: 0.015 ms), RBF-SVM takes 1.795 ms (16.7% pre), and RF drops from 7.916 ms (B = 1) to 0.082 ms (B = 128). (b) Section III-D lists the exact protocol (1 thread; B = 1 and B = 128; exact warm-up & repetition counts for neural, STFT, and classical models) and full hardware/software stack (Linux 6.1.158+ x86_64, Intel Xeon @ 2.60 GHz, 2 logical CPUs, 3.85 GB RAM, CPU-only, Python 3.11.2, PyTorch 2.15.0, scikit-learn 1.9.1, NumPy 2.4.6, SciPy 1.17.1, joblib 1.6.0). (c) Edge-deployment readiness claims were removed/tempered throughout: desktop Xeon profiling characterizes analytical efficiency only, and on-device MCU/wearable benchmarking (RAM heap, quantization, power) is explicitly noted as unmeasured future work.
 
-• **Complete per-class metrics added to main text:** Table III (3-seed float32 morphology-only baseline) and Table VI (3-seed causal 16-feature pipeline) now report full per-class **Precision, Recall, and F1** for all three AAMI classes (N, S, and V), alongside Accuracy, Balanced Accuracy, Macro-F1 (mean ± SD), and hourly false S alerts.
-• **Measured technical explanation (not assertion):** Table IV and Fig. 2(a) measure same-record QRS Pearson correlation across all 41,889 DS2 beats: median MLII correlation is **0.995** (IQR 0.988–0.997) for N versus **0.993** (0.988–0.996) for S—a single-feature ROC-AUC of only **0.562** (near chance)—contrasted with **0.620** (ROC-AUC **0.988**) for aberrant V beats. Meanwhile, causal pre-RR ratio (RR_pre/loc_20) reaches ROC-AUC **0.690** and 1-beat pause ratio reaches **0.742**. This directly explains why inverse-frequency class weighting fails (dedicated 12-run float32 ablation shifted 2D-CNN S recall from 12.38% unweighted down to 1.50% inverse-weighted due to gradient variance without separating features), compounded by the original unstratified DS1 split putting 65.1% (586/900) of DS1 S beats in validation.
-• **Moderated title & clinical framing:** Kept the manuscript's original balanced title (*“Balancing Clinical Performance and Computational Efficiency in Isolated Two-Lead ECG Heartbeat Classification”*). Removed all overclaiming adjectives and explicitly state in Abstract, Table VI, and Limitation (4) that modest S precision (31.1%–47.9%), record-232 dominance (76.7% of DS2 S beats), and elevated false S alerts (15.1–226.1/h across 3-seed Table VI models; up to 503.3/h on a seed-42 late-fusion diagnostic run) make these models suitable only for retrospective triage or clinician-reviewed screening—*not* autonomous clinical alerting.
+*Location in revised manuscript:* Abstract; Sec. III-D, IV-C; Table VIII; Fig. 9; Sec. V.
 
-**Revised location:** `Abstract; Sec. IV-A & IV-C; Tables III, IV, VI; Figs. 2–3; Sec. V (Lim. 4)`
+## Comment 3 — Multi-Seed Repeatability & Complete Implementation Details
+> **Reviewer:** Repeat experiments across multiple random seeds and report mean ± SD; provide full implementation details (signal filtering, segmentation, layer dimensions, training hyperparameters).
 
-## Comment 2: End-to-End Efficiency, Paired Latency Breakdown & Edge Hardware Claims
+**Response:** Done. (a) Table VI reports a 3-seed repeatability check (fixed seeds {42, 123, 2026}, float32, mean ± SD) across both binary and three-class tasks for the four tractable architectures (RBF-SVM, RF, MLP, 2D-CNN [STFT]), transparently noting why InceptionTime (~247 s/ep), ResNet18-1D, and BiLSTM (~1,003 s/ep) exceeded our 2-vCPU compute budget and explaining the small float16-cache vs. float32 difference for 2D-CNN. Low S recall (0.00%–4.89%) persists across every seed. (b) Full implementation details were added: explicit statement that no external bandpass/notch filter was applied to raw calibrated PhysioNet voltages (mV); exact segmentation window [ni − 108, ni + 216); 6 excluded non-V1 records (DS1: 114, 124; DS2: 100, 103, 117, 123) + same-subject 201/202 caveat; complete layer dimensions in Section III-B and Table III (correcting InceptionTime from “three” to its actual two residual blocks × three modules = six modules); and exact AdamW hyperparameters, dropout rates, scheduler, noise σ = 0.01, and numerical class-weight vectors.
 
-> **Reviewer request:** Report complete end-to-end latency splitting preprocessing (including STFT and QRS detection) from model inference with explicit batch size, warm-up passes, repetitions, and hardware/software specs; include FLOPs/MACs and memory; avoid unverified edge-device latency claims.
+*Location in revised manuscript:* Sec. III-A–C, IV-B; Tables I, III, VI.
 
-• **Exact paired single-thread timing (true 16-d inputs):** Re-ran all nine architectures on an Intel Xeon @ 2.60 GHz (2 vCPUs, 1 core/socket, 3.8 GiB RAM; Python 3.11.2, PyTorch 2.15.0, scikit-learn 1.9.1, SciPy 1.17.1, NumPy 2.4.6), pinned to 1 thread (OMP/MKL/OpenBLAS/PyTorch = 1), using **50 warm-up + 300 timed repeats** at B = 1 and 5 warm-up + 20 repeats at B = 128. Every row feeds exact 16-d causal inputs and satisfies **t_pre + t_mod = t_e2e identically** (Table VII, Fig. 5a).
-• **Preprocessing & STFT share + QRS overhead:** Preprocessing accounts for **90.3%** of early-concat PyTorch MLP (0.769 + 0.083 = 0.852 ± 0.055 ms/beat), **78.4%** of scikit-learn MLP (1.350 ms/beat), and **60.9%** of 2D-CNN including STFT (1.233 + 0.792 = 2.025 ms/beat). Full-record Pan-Tompkins QRS detection adds **0.013 ms/beat** amortized.
-• **MACs, FLOPs, peak activation RAM & unified model size:** Table VII reports exact MACs/FLOPs (93.4k MACs for MLP vs. 3.25M for 2D-CNN vs. 14.63M for ResNet18-1D), analytical peak FP32 activation buffers (3.3 KB for MLP vs. 104.0 KB for 2D-CNN), and three distinct size definitions: raw FP32 tensor bytes, serialized disk size, and analytical INT8 weight bytes.
-• **Honest removal of unverified edge claims:** Removed “edge” from the title and keywords. Simulated per-channel symmetric INT8 quantization on DS2 confirms negligible drift (MLP: 71.49% → 71.51% macro-F1, mean Δ = +0.02 pp; 91.4 KB weights), and standalone C headers were exported for future ESP32 profiling, while explicitly stating in Abstract, Sec. III-D, Sec. IV-E, Table VIII, and Limitation (7) that *no physical microcontroller execution or power draw has been measured yet*.
+## Comment 4 — Isolated Heartbeat Scope & 600 ms Buffering Delay
+> **Reviewer:** Clearly state the study performs isolated heartbeat classification relying on ground-truth R-peak annotations (not standalone end-to-end arrhythmia detection); discuss the post-R window length and buffering delay for real-time monitoring.
 
-**Revised location:** `Abstract; Sec. III-D & IV-E; Tables VII–VIII; Fig. 5; Sec. V (Lim. 7)`
+**Response:** Done. Abstract, Introduction, Section III-A (“Isolated Classification Scope and Buffering Delay”), Table I, Fig. 1, Fig. 3, Section IV-D, and Conclusion now explicitly state that classification operates on isolated heartbeats segmented around ground-truth PhysioNet .atr R-peak annotations (not a standalone system with automated QRS detection). Section III-A explicitly notes the 216-sample post-R window at 360 Hz introduces a mandatory 600 ms algorithmic buffering delay (tstream = 600 ms + tpre + tmod), dominating total real-time reporting latency relative to sub-10 ms compute time.
 
-## Comment 3: Multi-Seed Variance, Full Hyperparameters & Reproducibility
+*Location in revised manuscript:* Abstract; Sec. I, III-A, IV-D, V; Table I; Figs. 1, 3.
 
-> **Reviewer request:** Replace single-seed runs with multi-seed mean ± SD results across both baseline and proposed regimes; provide complete architecture and hyperparameter tables, preprocessing/augmentation specs, and clear separation of pre-declared vs. exploratory choices.
+## Comment 5 — Related Work Contribution & Table/Confusion-Matrix Audit
+> **Reviewer:** Clarify what this controlled comparison contributes beyond existing inter-patient MIT-BIH studies; audit all tables and confusion matrices carefully for consistency of class counts, sensitivities, and accuracies.
 
-• **3-seed baselines AND 3-seed enhanced models:** Newly executed 3-seed {42, 123, 2026} **float32** unstratified morphology-only reruns across RBF-SVM, Random Forest, MLP, and 2D-CNN (binary + 3-class; 24 fits, Table III), reconciling the original single-seed float16 2D-CNN result (56.17% MF1, 7.55% S recall) against float32 (50.89% ± 2.41% MF1, 3.61% ± 0.29% S recall). All enhanced causal (E2) and lookahead (E3) models also report 3-seed mean ± SD (Tables V–VI), explicitly noting that < 1 SD differences (e.g., ResNet18-1D 73.13 ± 0.53% vs. MLP 71.04 ± 2.24%) overlap statistically.
-• **Complete main-text architecture & hyperparameter table:** Table II specifies layer dimensions, kernels, STFT settings (Hann window, n_fft=64, hop=16, 48-sample overlap, 2×32×32), exact SVM support vectors (4,093), RF nodes (177,870), neural parameter counts (61,347–965,091), optimizers, learning rates, weight decay, loss functions (logit-adjusted CE, τ = 0.6), batch sizes, patience, and exact compute-budget scope for InceptionTime (247 s/ep) and BiLSTM (1,003 s/ep).
-• **Exact causality, template, and protocol rules:** Sec. III-B–D document filter order/cutoff (4th-order Butterworth 0.5–40 Hz + 60 Hz notch, noting zero-phase intra-window vs. live causal IIR), rolling past medians (loc_5/20/100), cold start (i = 0), post-scoring Huber template updates (α = 0.20/0.04, clip ±1.25), shared 3× augmentation bounds, pre-declared DS1 5-fold CV selection (default argmax selected 5/5 times), and exploratory single-seed labels for Fig. 2(b) and Fig. 4.
+**Response:** Done. (a) Section II-B was expanded with a focused paragraph clearly defining the three specific contributions beyond prior inter-patient studies (unified 7-model ML + 4-DL-paradigm comparison on identical raw 2-lead segments without RR features; quantitative S-class failure diagnostics; and paired preprocessing + model E2E latency with post-R buffering analysis). (b) All 14 confusion matrices (7 binary summing to [36,872 N, 5,017 S+V] = 41,889; 7 three-class summing to [36,872 N, 1,801 S, 3,216 V] = 41,889) were programmatically audited against Tables IV and V: every metric matches to two decimal places (< 10−6% discrepancy). One prose discrepancy from the original submission was corrected: three-class S-beat sensitivity spans 0.00%–7.55% (previously written “0.39%–7.55%”, omitting RF’s 0.00%).
 
-**Revised location:** `Sec. III-B, III-C & III-D; Tables II, III, V, VI; Figs. 2–4`
+*Location in revised manuscript:* Sec. II-B, IV (intro), IV-B; Tables II, IV, V; Figs. 4, 7.
 
-## Comment 4: Isolated-Beat Assumption, Oracle R-Peaks & Exact Buffering Delay
+## Additional Suggestion 1 — Imbalance Experiments & Threshold Tuning
+> **Reviewer:** Evaluate focal loss, oversampling, data augmentation, or threshold tuning and report their effect on S-class performance.
 
-> **Reviewer request:** Explicitly disclose ground-truth (oracle) R-peak usage, assess automated R-peak detection sensitivity, clarify how RR intervals handle excluded F/Q beats, and quantify the exact buffering delay of post-beat features.
+**Response:** Done. Table VII and Fig. 8(b) present a controlled 10-strategy ablation on 2D-CNN (STFT) using the exact same DS1/DS2 split (seed 42, float32): unweighted CE, sqrt/inverse CE, focal loss (γ = 1, 2) [14], class-balanced focal loss [15], logit-adjusted CE [16], balanced mini-batch oversampling, ECG waveform augmentation, and focal+augmentation—evaluated under both default argmax and validation-tuned probability thresholds. Pure loss reweighting yields 0.11%–8.57% S F1 (argmax); balanced oversampling + threshold tuning achieves the highest macro-F1 (62.80%, S F1 18.94%, S recall 14.05%), and unweighted CE + tuning peaks at 19.48% S F1 (S recall 17.38%).
 
-• **Oracle R-peaks stated up front:** Explicitly disclosed in the Abstract, Sec. III-A, and Limitation (2).
-• **Automated Pan-Tompkins sensitivity check:** Sec. IV-D reports matching 40,555 / 41,889 DS2 beats (±150 ms tolerance; Se = 96.82%, +P = 99.85%, median |Δr| = 0.0 ms; 1,334 missed beats: 1,216 N, 20 S, 98 V), yielding modest macro-F1 shifts on matched beats (MLP 70.90% → 68.87%; 2D-CNN 61.93% → 62.18%; SVM+RF 69.58% → 67.72%).
-• **Exact all-beat vs. retained N/S/V RR audit:** Checked all 41,889 DS2 beats against full PhysioNet annotation files (413 excluded F/Q beats): only **391 beats (0.93%)** exhibit a previous-RR discrepancy > 1 ms (and 0.93% for next-RR). Reported transparently in Sec. III-A.
-• **Exact delay formula (Eq. 1):** Because the 324-sample window already buffers 600 ms post-R ([r−108, r+216)) and loc_20 is strictly past, causal regime E2 adds **0 ms** extra delay, while offline lookahead E3 adds exactly Δ_extra(i) = max(600 ms, RR_next,i) − 600 ms: median **122.2 ms** (IQR 25.0–272.2 ms; mean 186.3 ms; P95 536.1 ms; 21.32% zero extra wait).
+*Location in revised manuscript:* Sec. III-C, IV-B; Table VII; Fig. 8(b); Refs. [14]–[16].
 
-**Revised location:** `Abstract; Sec. III-A, III-B (Eq. 1) & IV-D; Sec. V (Lim. 2)`
+## Additional Suggestion 2 — Balanced Accuracy, PR-AUC & Per-Record Generalization
+> **Reviewer:** Add balanced accuracy, PR-AUC for binary classification, and per-record DS2 performance.
 
-## Comment 5: Recent Inter-Patient Literature (2021–2026) & Verified Citations
+**Response:** Done. Balanced accuracy is now reported for all 7 models in both Table IV (binary; MLP leads at 80.39%, InceptionTime 79.42%, 2D-CNN 73.69%) and Table V (3-class; ResNet18-1D leads at 59.89%). Binary ROC-AUC and PR-AUC are added in Table IV (RBF-SVM 0.865/0.582, RF 0.848/0.575, MLP 0.798/0.553, 2D-CNN 0.892/0.677; honestly marked “—” where original checkpoints lacked saved continuous scores) and in 3-seed Table VI. Per-record DS2 performance across all 18 test records is reported in Section IV-B and Fig. 8(a) (median Acc 95.7%, range 22.5%–99.9%; ≥1 S beat detected on only 2/13 S-bearing records; record 232 holds 1,382/1,801 = 76.74% of DS2 S beats, where 2D-CNN accuracy falls to 22.5% and MLP to 0.3%).
 
-> **Reviewer request:** Strengthen the Related Work with recent (2021–2026) lightweight and inter-patient ECG studies, clearly situate the paper's contribution relative to prior work, and ensure every citation is accurately attributed.
+*Location in revised manuscript:* Sec. III-C, IV-A–B; Tables IV–VI; Fig. 8(a).
 
-• **Expanded Related Work & Table I (2004–2026):** Added verified 2021–2026 references alongside classic DS2 benchmarks [1], [5]–[8]: Menon *et al.* (ICLR 2021) [9], Jing *et al.* (2021) [10], Dekimpe & Bol (*IEEE TBCAS* 2022, Cortex-M4 SoC SVM) [11], Farag (*Sensors* 2023, 15 KB matched-filter CNN) [12], Khan *et al.* (*PLoS ONE* 2023) [13], Ansari *et al.* (*Front. Physiol.* 2023) [14], and **Park *et al.* (*Med. Eng. Phys.*, Oct. 2026) [15]** (controlled ESP32 DS-CNN benchmark under corrected subject-disjoint MIT-BIH split).
-• **Record 201/202 shared-subject transparency:** Following [15], we explicitly disclose that while keeping de Chazal's DS1/DS2 split for direct comparability, record 201 (DS1) and record 202 (DS2) originate from the same subject (Sec. III-A & Limitation 3).
-• **Citation audit:** Every entry [1]–[18] was independently verified; previously misattributed references were removed, and Table I flags protocol caveats (3C vs. 4C, post-RR usage, lead subsets).
+## Additional Suggestion 3 — Parameter Counts, Defined Model Sizes & Training Time
+> **Reviewer:** Include complete parameter counts and clearly defined model-size measurements for all 7 models, plus training time.
 
-**Revised location:** `Sec. II; Table I; Sec. III-A; Sec. V (Lim. 3); References [1]–[18]`
+**Response:** Done. Table III lists exact parameter counts (neural: 60,674–964,483), support vectors (RBF-SVM: 1,494 / 4,238), and tree nodes (RF: 95,964 / 97,174). Table VIII separates raw FP32 parameter/weight memory (MB) from serialized disk artifact size (MB, .pt/.joblib) alongside MACs/ops per beat and training wall-clock times (exact fit times for RBF-SVM, RF, MLP, and 3-seed 2D-CNN; measured CPU per-epoch rates / N/L noted transparently where original run wall-clock totals were unlogged).
 
-## Bullet 1: Clarifying Confusion Matrices & Consistent Sample Counts
+*Location in revised manuscript:* Sec. III-B, III-D, IV-C; Tables III, VI, VII, VIII.
 
-> **Reviewer request:** Ensure all confusion matrices, cohort splits, excluded records, and per-class counts reconcile cleanly.
+## Additional Suggestion 4 — Formal Trade-Off, Readability, Grammar & Reference Fixes
+> **Reviewer:** Discuss performance vs. model size and latency trade-off more formally (not accuracy alone); improve readability and fix minor terminology, grammar, and reference formatting issues.
 
-Exact beat accounting is now reconciled throughout: 38 MLII+V1 records = 88,974 beats (DS1 = 20 records, 47,085 beats: unstratified 36,557/10,528 vs. stratified 37,634/9,451; DS2 = 18 records, 41,889 beats = 36,872 N + 1,801 S + 3,216 V over 9.0278 h). All 6 excluded non-V1 records are enumerated with exact N/S/V counts (DS1: 114, 124 = 3,488 beats; DS2: 100, 103, 117, 123 = 7,405 beats). Both confusion matrices in Fig. 3(b–c) display row percentages and raw counts summing identically to **41,889**.
+**Response:** Done. (a) Section IV-D and Fig. 10 provide a formal Pareto frontier analysis across all 7 models for macro-F1 vs. size, binary balanced accuracy vs. size, and 3-class macro-F1 vs. B = 1 end-to-end latency (contrasting hollow model-only vs. solid end-to-end markers). (b) All figures were replaced with high-DPI (300 DPI) legible versions matching monochrome IEEE A4 formatting. (c) All detected minor errors were fixed: missing period (Sec. II-A), wrong DS1/DS2 citation [3]→[2], missing ANSI/AAMI EC57 reference [13], Fig. 1 typos (“Arrythmia”→“Arrhythmia”, “VI”→“V1”, “N vs, S vs. V”), “RF,MLP”→“RF, and MLP”, “Hanning”→“Hann”, “Fourier Fast Transform”→“Fast Fourier Transform”, draft bracket “[from a single run]”, unclosed parenthesis in Sec. III-D, “A. . Binary”, “failed to S beats”, duplicate “[N] [N]” brackets across all references, and stray space in [11] DOI.
 
-**Revised location:** `Sec. III-A; Fig. 3(b–c); Tables III–VI`
-
-## Bullet 2: Class-Imbalance Mitigation & Validation-Based Threshold Tuning
-
-> **Reviewer request:** Provide experimental evidence on imbalance handling techniques and investigate threshold tuning strictly on validation data.
-
-Evaluated and reported: (i) 12-run float32 imbalance ablation on unstratified DS1 (unweighted vs. inverse/sqrt class weighting vs. balanced sampler, Sec. IV-A); (ii) shared 3× physics-constrained minority augmentation + logit-adjusted cross-entropy (τ = 0.6) [9] in E2, ablated individually in Fig. 2(b); (iii) **strictly DS1-internal 5-fold record-wise CV** comparing default argmax against validation-tuned probability multipliers—all 5/5 models selected default argmax because single-split threshold multipliers overfit record-level S prevalence (Sec. IV-D).
-
-**Revised location:** `Sec. III-C, IV-A & IV-D; Fig. 2(b)`
-
-## Bullet 3: Binary Balanced Accuracy, PR-AUC & Per-Record Generalization
-
-> **Reviewer request:** Include balanced accuracy and PR-AUC for binary screening alongside per-record generalization analysis on DS2.
-
-• **Binary Balanced Accuracy & PR-AUC:** Included in both Table III (legacy: BalAcc 69.2%–76.6%, PR-AUC 0.582–0.599) and Table V (causal E2: BalAcc **81.50%–89.61%**, PR-AUC **0.755–0.886**; MLP leads at 89.61% BalAcc, 0.980 ROC-AUC, 0.886 PR-AUC).
-• **Per-record generalization & cluster bootstrap:** Sec. IV-D and Fig. 4 quantify record-232 dominance (1,382/1,801 = 76.7% of S beats), contrast S recall on record 232 versus the remaining 17 records (419 S beats), and provide 18-record cluster-bootstrap 95% CIs (2,000 resamples): 5/6 causal models beat legacy 2D-CNN (p ≤ 0.029), whereas late-fusion MLP-PT is non-significant (p = 0.866). Fresh 3-seed early-concat PyTorch MLPs resolve the late- vs. early-fusion contradiction (Tables V–VI).
-
-**Revised location:** `Sec. IV-B & IV-D; Tables III, V, VI; Fig. 4`
-
-## Bullet 4: Exact Parameter Counts, Unified Model Size, Training Time & Trade-Off Analysis
-
-> **Reviewer request:** Report exact parameter counts (including SVM support vectors and RF nodes), unified model-size definition, training times, and formal performance vs. latency/size trade-off analysis.
-
-• **Exact complexity & training time:** Table II lists exact SVM support vectors (**4,093 SVs**), RF tree nodes (**177,870 nodes** across 200 trees), and exact neural parameter counts (61,347–965,091). Mean training times (seconds) are reported directly in Tables III, V, and VI (e.g., MLP 14.0 s vs. RBF-SVM 52.9 s vs. 2D-CNN 414.5 s vs. ResNet18-1D 823.0 s).
-• **Unified model sizes & formal trade-off:** Table VII separates raw FP32 tensor bytes, serialized disk size, and analytical INT8 weight bytes. Fig. 5(b) plots the Pareto efficiency frontier and Table VIII presents the formal model-selection matrix across operating targets.
-
-**Revised location:** `Tables II, III, V, VI, VII, VIII; Fig. 5(b)`
-
----
-
-### Companion Files Included
-- `revision/conference_paper_revised.pdf` — Revised 7-page double-blind A4 IEEE PDF (metadata stripped)
-- `revision/conference_paper_revised.docx` — Editable Word manuscript with live tables and embedded figures
-- `revision/conference_paper_revised.tex` — Compile-ready `IEEEtran` LaTeX source
-- `revision/conference_paper_supplement.pdf` — Supporting diagnostic material (R-peak jitter curves, capped InceptionTime/BiLSTM reference, fusion sensitivity)
-- `revision/ncci2026_response_to_reviewers.pdf` / `.md` — This point-by-point response letter
-- `revision/esp32_export/` — Standalone ANSI C INT8 MLP weight headers (`91.4 KB`) and Arduino/PlatformIO timing sketch (clearly noted as unmeasured on physical hardware)
-
-Respectfully submitted,
-*The Authors (Double-Blind Submission 02J41Q8G)*
+*Location in revised manuscript:* Entire manuscript; Sec. IV-D; Figs. 1–10; References [1]–[16].
