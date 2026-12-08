@@ -113,8 +113,8 @@ def make_fig3_legacy_vs_causal():
     c_e2 = ms[(ms.preset == "fair_enhanced_causal") & (ms.task == "three_class") & (ms.decision_rule == "default")]
     l_3c = leg[leg.task == "three_class"]
 
-    fig = plt.figure(figsize=(7.15, 2.75))
-    gs = fig.add_gridspec(1, 3, width_ratios=[1.35, 0.92, 0.92], wspace=0.34)
+    fig = plt.figure(figsize=(7.6, 2.65))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.32, 0.94, 0.94], wspace=0.40)
     ax0 = fig.add_subplot(gs[0, 0])
 
     models = [("RBF_SVM", "RBF-SVM"), ("Random_Forest", "RF"), ("MLP", "MLP"), ("2D_CNN_STFT", "2D-CNN")]
@@ -127,13 +127,13 @@ def make_fig3_legacy_vs_causal():
     ax0.bar(x - w/2, lm, w, yerr=ls, capsize=2.5, color=C_LIGHT, edgecolor=C_SLATE, lw=0.6, label="Morphology-only (3-seed)")
     ax0.bar(x + w/2, em, w, yerr=es, capsize=2.5, color=C_NAVY, edgecolor="white", label="Causal rhythm+tmpl (3-seed)")
     for i in range(len(models)):
-        ax0.text(x[i] - w/2, lm[i] + ls[i] + 1.3, f"{lm[i]:.1f}", ha="center", fontsize=6.0, color="#333")
-        ax0.text(x[i] + w/2, em[i] + es[i] + 1.3, f"{em[i]:.1f}", ha="center", fontsize=6.0, fontweight="bold", color=C_NAVY)
+        ax0.text(x[i] - w/2, lm[i] + ls[i] + 1.8, f"{lm[i]:.1f}", ha="center", fontsize=5.8, color="#333")
+        ax0.text(x[i] + w/2, em[i] + es[i] + 1.8, f"{em[i]:.1f}", ha="center", fontsize=5.8, fontweight="bold", color=C_NAVY)
     ax0.set_xticks(x); ax0.set_xticklabels([lb for _, lb in models])
-    ax0.set_ylim(0, 96)
+    ax0.set_ylim(0, 98)
     ax0.set_ylabel("DS2 3-Class Macro-F1 (%)")
-    ax0.set_title("(a) Morphology-Only vs. Causal Pipeline")
-    ax0.legend(loc="upper center", frameon=True, facecolor="white", framealpha=0.94, fontsize=5.9)
+    ax0.set_title("(a) Morphology-Only vs. Causal", fontsize=7.4, pad=5)
+    ax0.legend(loc="upper center", frameon=True, facecolor="white", framealpha=0.94, fontsize=5.8)
 
     def plot_cm(ax, cm, title):
         cm = np.asarray(cm, dtype=float)
@@ -143,11 +143,11 @@ def make_fig3_legacy_vs_causal():
         for i in range(3):
             for j in range(3):
                 col = "white" if row_pct[i, j] > 55 else "#111111"
-                ax.text(j, i, f"{row_pct[i,j]:.1f}%\n({int(cm[i,j]):,})", ha="center", va="center", fontsize=5.8, color=col, fontweight="bold" if i==j else "normal")
+                ax.text(j, i, f"{row_pct[i,j]:.1f}%\n({int(cm[i,j]):,})", ha="center", va="center", fontsize=5.7, color=col, fontweight="bold" if i==j else "normal")
         ax.set_xticks([0, 1, 2]); ax.set_xticklabels(["N", "S", "V"])
         ax.set_yticks([0, 1, 2]); ax.set_yticklabels(["N", "S", "V"])
         ax.set_xlabel("Predicted"); ax.set_ylabel("True")
-        ax.set_title(title, fontsize=7.9)
+        ax.set_title(title, fontsize=7.4, pad=5)
         ax.spines["top"].set_visible(True); ax.spines["right"].set_visible(True)
 
     # Seed-42 representative confusion matrices (exact sum = 41,889!)
@@ -289,7 +289,7 @@ def make_fig5_latency_pareto():
     ax2.set_xscale("log")
     ax2.set_xlim(0.65, 22)
     ax2.set_ylim(63.2, 75.8)
-    ax2.set_xticks([0.8, 1, 2, 4, 8, 16]); ax2.get_xaxis().set_major_formatter(mpl.ticker.ScalarFormatter())
+    ax2.set_xticks([1, 2, 4, 8, 16]); ax2.set_xticklabels(["1", "2", "4", "8", "16"])
     ax2.set_xlabel("B = 1 End-to-End CPU Latency (ms / beat, log)")
     ax2.set_ylabel("DS2 3-Class Macro-F1 (%) [3-seed mean]")
     ax2.set_title("(b) Accuracy–Latency–Size Trade-Off")
