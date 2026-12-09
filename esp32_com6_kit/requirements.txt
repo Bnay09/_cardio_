@@ -1,0 +1,10 @@
+# Windows PC requirements for ESP32-S3 export + capture (install with user approval)
+numpy
+pandas
+scikit-learn
+joblib
+torch
+wfdb
+pyserial
+platformio
+tabulate
