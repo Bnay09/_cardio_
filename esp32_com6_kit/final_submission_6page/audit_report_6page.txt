@@ -2,7 +2,7 @@ SIX-PAGE MANUSCRIPT AUDIT: 156/156 checks passed
 
 [PASS] PDF has exactly six pages — pages=6
 [PASS] Every page is A4 — 595.276 × 841.890 pt
-[PASS] Double-blind metadata — {'format': 'PDF 1.4', 'title': 'Balancing Classification Performance and Computational Efficiency in ECG Arrhythmia Classification', 'author': '', 'subject': 'IEEE Conference Double-Blind Manuscript', 'keywords': '', 'creator': '', 'producer': 'ReportLab PDF Library - (opensource)', 'creationDate': "D:20261208143042+00'00'", 'modDate': "D:20261208143042+00'00'", 'trapped': '', 'encryption': None}
+[PASS] Double-blind metadata — {'format': 'PDF 1.4', 'title': 'Balancing Classification Performance and Computational Efficiency in ECG Arrhythmia Classification', 'author': '', 'subject': 'IEEE Conference Double-Blind Manuscript', 'keywords': '', 'creator': '', 'producer': 'ReportLab PDF Library - (opensource)', 'creationDate': "D:20261209040525+00'00'", 'modDate': "D:20261209040525+00'00'", 'trapped': '', 'encryption': None}
 [PASS] Preserved original: conference_paper_esp32_revised.pdf — unchanged
 [PASS] Preserved original: conference_paper_esp32_revised.docx — unchanged
 [PASS] Preserved original: conference_paper_esp32_revised.tex — unchanged
@@ -157,10 +157,10 @@ SIX-PAGE MANUSCRIPT AUDIT: 156/156 checks passed
 [PASS] TeX source present
 [PASS] TeX synchronized pending
 
-PDF: conference_paper_6page.pdf — pages=6, bytes=1539303, sha256=33292199dfbfd7fb8f5e49db1d3f5bf4e0e5b1fe1062412acd127cc12c321a13
-DOCX: conference_paper_6page.docx — bytes=1302885, sha256=d8716df5967c8138d3eb3e41adf342bbbaf0a1fd97c64093a3de0fb05660c992
+PDF: conference_paper_6page.pdf — pages=6, bytes=1539303, sha256=4d6f93d461fd19bafdd610095274c143bab1677b2f807859db42f1a7eaaa0306
+DOCX: conference_paper_6page.docx — bytes=1302885, sha256=6e5079e71e0912fccc0f86ffb6ea21412ff29b50da14cadfa28af32b3b3291f3
 TEX: conference_paper_6page.tex — bytes=43145, sha256=e9711736f9e26674b8a9a59ddf1117765a912d318137b560efd668d191546542
-Preserved 10-page PDF sha256=2473b9776cde6d31627c71cc5d3d124a3275b7a39ab29f6e82164ef6a67259e1
+Preserved 10-page PDF sha256=ba320d3f7cad91629e6274e9d951dab5293f613fc4401e94cf223fe912fce5f0
 Note: PDF is the verified fixed six-page A4 rendering. DOCX mirrors the six NEW_PAGE sections; Word may repaginate on open.
 Figures 1 (workflow) and 4 (binary confusion matrix) are omitted as redundant with the methods/Table IV; the other eight original figures, all nine tables, three equations, and sixteen references are retained with original numbering.
 All physical ESP32-S3 results remain [PENDING: COM6 capture].
