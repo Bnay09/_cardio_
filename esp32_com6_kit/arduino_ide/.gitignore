@@ -1,0 +1,9 @@
+# Generated from authentic checkpoints/data by prepare_sketches.py
+cnn2d_esp32s3/cnn2d_weights_fp32.h
+cnn2d_esp32s3/cnn2d_weights_int8.h
+cnn2d_esp32s3/ds2_embedded_beats.h
+cnn2d_esp32s3/export_headers_manifest.json
+mlp_esp32s3/mlp_weights_fp32.h
+mlp_esp32s3/mlp_weights_int8.h
+mlp_esp32s3/ds2_embedded_beats.h
+mlp_esp32s3/export_headers_manifest.json
