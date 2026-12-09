@@ -1,0 +1,84 @@
+{
+  "builds": [
+    {
+      "model": "cnn2d",
+      "task": "three_class",
+      "binary": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\binaries\\cnn2d_three_class.bin",
+      "binary_bytes": 737744,
+      "built_utc": "2026-12-09T14:05:58.969846+00:00",
+      "uploaded_port": null,
+      "sizes": [
+        {
+          "kind": "RAM",
+          "percent": 19.0,
+          "bytes": 62336
+        },
+        {
+          "kind": "Flash",
+          "percent": 23.4,
+          "bytes": 737377
+        }
+      ]
+    },
+    {
+      "model": "mlp",
+      "task": "three_class",
+      "binary": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\binaries\\mlp_three_class.bin",
+      "binary_bytes": 888160,
+      "built_utc": "2026-12-09T14:06:17.668521+00:00",
+      "uploaded_port": null,
+      "sizes": [
+        {
+          "kind": "RAM",
+          "percent": 6.9,
+          "bytes": 22748
+        },
+        {
+          "kind": "Flash",
+          "percent": 28.2,
+          "bytes": 887789
+        }
+      ]
+    },
+    {
+      "model": "cnn2d",
+      "task": "binary",
+      "binary": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\binaries\\cnn2d_binary.bin",
+      "binary_bytes": 685424,
+      "built_utc": "2026-12-09T14:06:25.251288+00:00",
+      "uploaded_port": null,
+      "sizes": [
+        {
+          "kind": "RAM",
+          "percent": 19.0,
+          "bytes": 62328
+        },
+        {
+          "kind": "Flash",
+          "percent": 21.8,
+          "bytes": 685057
+        }
+      ]
+    },
+    {
+      "model": "mlp",
+      "task": "binary",
+      "binary": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\binaries\\mlp_binary.bin",
+      "binary_bytes": 835856,
+      "built_utc": "2026-12-09T14:06:34.550357+00:00",
+      "uploaded_port": null,
+      "sizes": [
+        {
+          "kind": "RAM",
+          "percent": 6.9,
+          "bytes": 22748
+        },
+        {
+          "kind": "Flash",
+          "percent": 26.6,
+          "bytes": 835493
+        }
+      ]
+    }
+  ]
+}

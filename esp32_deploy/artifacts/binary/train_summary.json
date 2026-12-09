@@ -1,0 +1,32 @@
+{
+  "task": "binary",
+  "nc": 2,
+  "seed": 42,
+  "n_train": 36557,
+  "n_val": 10528,
+  "n_test": 41889,
+  "balance_power": 0.75,
+  "class_weights": [
+    0.2741600573062897,
+    1.7258399724960327
+  ],
+  "cnn_train_device": "cuda",
+  "mlp_max_iter": 200,
+  "cnn_epochs_cap": 30,
+  "cnn_best_val_macro_f1_pct": 72.73117848314016,
+  "mlp_logit_offsets": [
+    2.75,
+    0.0
+  ],
+  "cnn_logit_offsets": [
+    0.5,
+    0.0
+  ],
+  "mlp_val_accuracy_pct": 88.0129179331307,
+  "mlp_test_accuracy_pct": 86.17298097352527,
+  "cnn_val_accuracy_pct": 86.0372340425532,
+  "cnn_test_accuracy_pct": 92.31063047578122,
+  "mlp_n_iter": 21,
+  "cnn_params": 60674,
+  "mlp_params": 91393
+}

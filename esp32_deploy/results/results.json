@@ -1,0 +1,1144 @@
+{
+  "project": "CARDIO \u2014 ECG arrhythmia classification on ESP32-S3",
+  "generated_utc": "2026-12-09T14:04:11.403268+00:00",
+  "repository": "https://github.com/janakisingh-bme/CARDIO",
+  "device_target": {
+    "board": "ESP32-S3-N16R8",
+    "cpu_mhz": 240,
+    "flash_mb": 16,
+    "psram_mb": 8,
+    "framework": "Arduino (PlatformIO), -O3"
+  },
+  "dataset": {
+    "name": "MIT-BIH Arrhythmia Database",
+    "protocol": "record-wise DS1 train/val, DS2 test",
+    "leads": [
+      "MLII",
+      "V1"
+    ],
+    "window_samples": 324,
+    "sampling_rate_hz": 360,
+    "n": 41889,
+    "shape": [
+      41889,
+      2,
+      324
+    ],
+    "classes": [
+      "N",
+      "S",
+      "V"
+    ],
+    "records": [
+      "105",
+      "111",
+      "113",
+      "121",
+      "200",
+      "202",
+      "210",
+      "212",
+      "213",
+      "214",
+      "219",
+      "221",
+      "222",
+      "228",
+      "231",
+      "232",
+      "233",
+      "234"
+    ],
+    "counts_multiclass": [
+      36872,
+      1801,
+      3216
+    ]
+  },
+  "evaluation_levels": {
+    "full_ds2_host_kernels": "All 41,889 DS2 beats executed on the host x86 CPU through the EXACT firmware C kernels (ecg_kernels.h + exported INT8/FP32 headers). This verifies model+quantization arithmetic, not ESP32 timing.",
+    "embedded_subset_60": "The exact 60-beat stratified DS2 subset embedded in the firmware (20/class), evaluated through the same host kernels. When the board is flashed, its SUMMARY subset_correct/agree_pc should match these.",
+    "device_capture": "Real ESP32-S3 serial log (META/SUMMARY/t_pre_us/t_inf_us). Null until a board is attached and capture_com6.py is run."
+  },
+  "models": {
+    "mlp": {
+      "architecture": "648 -> 128 -> 64 -> C, ReLU",
+      "int8_payload_bytes": 100664,
+      "macs_per_beat": 91328
+    },
+    "cnn2d_stft": {
+      "architecture": "2x32x32 -> Conv16/32/64/64 (3x3, BN folded) -> GAP -> C",
+      "int8_payload_bytes": 61836,
+      "macs_per_beat": 3244224
+    }
+  },
+  "tasks": {
+    "three_class": {
+      "classes": [
+        "N",
+        "S",
+        "V"
+      ],
+      "training": {
+        "task": "three_class",
+        "nc": 3,
+        "seed": 42,
+        "n_train": 36557,
+        "n_val": 10528,
+        "n_test": 41889,
+        "balance_power": 0.75,
+        "class_weights": [
+          0.07285711914300919,
+          2.427280902862549,
+          0.4998619854450226
+        ],
+        "cnn_train_device": "cuda",
+        "mlp_max_iter": 200,
+        "cnn_epochs_cap": 30,
+        "cnn_best_val_macro_f1_pct": 56.848489667684845,
+        "mlp_logit_offsets": [
+          2.75,
+          4.0,
+          -2.25
+        ],
+        "cnn_logit_offsets": [
+          0.5,
+          1.0,
+          -3.5
+        ],
+        "mlp_val_accuracy_pct": 83.45364741641338,
+        "mlp_test_accuracy_pct": 78.91809305545608,
+        "cnn_val_accuracy_pct": 84.3275075987842,
+        "cnn_test_accuracy_pct": 90.97376399532097,
+        "mlp_n_iter": 28,
+        "cnn_params": 60739,
+        "mlp_params": 91523
+      },
+      "models": {
+        "mlp_fp32": {
+          "precision": "FP32",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 78.91809305545608,
+            "macro_f1_pct": 51.42079338762042,
+            "weighted_f1_pct": 82.08513853205818,
+            "balanced_accuracy_pct": 53.77844886174091,
+            "cohen_kappa": 0.2712405646644438,
+            "roc_auc_ovr_macro": 0.7751419897204667,
+            "pr_auc_macro": 0.5628470391160195,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 92.54983313790926,
+                "sensitivity_recall_pct": 83.48611412453894,
+                "specificity_pct": 50.6079330277058,
+                "f1_pct": 87.78463775968517
+              },
+              "S": {
+                "support": 1801,
+                "precision_pct": 5.829326923076923,
+                "sensitivity_recall_pct": 16.157690172126596,
+                "specificity_pct": 88.27329874276592,
+                "f1_pct": 8.56764316207861
+              },
+              "V": {
+                "support": 3216,
+                "precision_pct": 54.56545654565457,
+                "sensitivity_recall_pct": 61.69154228855721,
+                "specificity_pct": 95.72828588420862,
+                "f1_pct": 57.91009924109749
+              }
+            },
+            "confusion_matrix": [
+              [
+                30783,
+                4449,
+                1640
+              ],
+              [
+                1498,
+                291,
+                12
+              ],
+              [
+                980,
+                252,
+                1984
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                83.48611412453894,
+                12.066066391842048,
+                4.447819483619006
+              ],
+              [
+                83.17601332593004,
+                16.157690172126596,
+                0.6662965019433648
+              ],
+              [
+                30.4726368159204,
+                7.835820895522388,
+                61.691542288557216
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 60,
+            "accuracy_pct": 56.666666666666664,
+            "macro_f1_pct": 53.962564715252896,
+            "weighted_f1_pct": 53.96256471525288,
+            "balanced_accuracy_pct": 56.666666666666664,
+            "cohen_kappa": 0.35,
+            "roc_auc_ovr_macro": 0.7174999999999999,
+            "pr_auc_macro": 0.5919079516437794,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 45.23809523809524,
+                "sensitivity_recall_pct": 95.0,
+                "specificity_pct": 42.5,
+                "f1_pct": 61.29032258064516
+              },
+              "S": {
+                "support": 20,
+                "precision_pct": 57.14285714285714,
+                "sensitivity_recall_pct": 20.0,
+                "specificity_pct": 92.5,
+                "f1_pct": 29.629629629629626
+              },
+              "V": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 55.00000000000001,
+                "specificity_pct": 100.0,
+                "f1_pct": 70.96774193548387
+              }
+            },
+            "confusion_matrix": [
+              [
+                19,
+                1,
+                0
+              ],
+              [
+                16,
+                4,
+                0
+              ],
+              [
+                7,
+                2,
+                11
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                95.0,
+                5.0,
+                0.0
+              ],
+              [
+                80.0,
+                20.0,
+                0.0
+              ],
+              [
+                35.0,
+                10.0,
+                55.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 56.666666666666664,
+          "agreement_with_fp32_pct": 100.0,
+          "macs_per_beat": 91328,
+          "int8_payload_bytes": 100664
+        },
+        "mlp_int8": {
+          "precision": "INT8",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 78.88467139344458,
+            "macro_f1_pct": 51.435929640650045,
+            "weighted_f1_pct": 82.0737006086153,
+            "balanced_accuracy_pct": 53.806270562039316,
+            "cohen_kappa": 0.2714743072502811,
+            "roc_auc_ovr_macro": 0.7739956297682943,
+            "pr_auc_macro": 0.5624811895817419,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 92.56762856197153,
+                "sensitivity_recall_pct": 83.43187242351921,
+                "specificity_pct": 50.767390871038465,
+                "f1_pct": 87.76264175165824
+              },
+              "S": {
+                "support": 1801,
+                "precision_pct": 5.7684630738522955,
+                "sensitivity_recall_pct": 16.046640755136035,
+                "specificity_pct": 88.22340850129716,
+                "f1_pct": 8.486272206724417
+              },
+              "V": {
+                "support": 3216,
+                "precision_pct": 54.635216675809104,
+                "sensitivity_recall_pct": 61.940298507462686,
+                "specificity_pct": 95.72311431748248,
+                "f1_pct": 58.058874963567476
+              }
+            },
+            "confusion_matrix": [
+              [
+                30763,
+                4467,
+                1642
+              ],
+              [
+                1500,
+                289,
+                12
+              ],
+              [
+                970,
+                254,
+                1992
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                83.4318724235192,
+                12.114883922759818,
+                4.453243653720981
+              ],
+              [
+                83.2870627429206,
+                16.046640755136035,
+                0.6662965019433648
+              ],
+              [
+                30.16169154228856,
+                7.898009950248756,
+                61.940298507462686
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 60,
+            "accuracy_pct": 55.00000000000001,
+            "macro_f1_pct": 52.17613927291347,
+            "weighted_f1_pct": 52.17613927291347,
+            "balanced_accuracy_pct": 54.99999999999999,
+            "cohen_kappa": 0.32499999999999996,
+            "roc_auc_ovr_macro": 0.7258333333333332,
+            "pr_auc_macro": 0.5852875567940906,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 45.23809523809524,
+                "sensitivity_recall_pct": 95.0,
+                "specificity_pct": 42.5,
+                "f1_pct": 61.29032258064516
+              },
+              "S": {
+                "support": 20,
+                "precision_pct": 50.0,
+                "sensitivity_recall_pct": 20.0,
+                "specificity_pct": 90.0,
+                "f1_pct": 28.57142857142857
+              },
+              "V": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 50.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 66.66666666666666
+              }
+            },
+            "confusion_matrix": [
+              [
+                19,
+                1,
+                0
+              ],
+              [
+                16,
+                4,
+                0
+              ],
+              [
+                7,
+                3,
+                10
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                95.0,
+                5.0,
+                0.0
+              ],
+              [
+                80.0,
+                20.0,
+                0.0
+              ],
+              [
+                35.0,
+                15.0,
+                50.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 55.00000000000001,
+          "agreement_with_fp32_pct": 98.713266012557,
+          "macs_per_beat": 91328,
+          "int8_payload_bytes": 100664
+        },
+        "cnn_fp32": {
+          "precision": "FP32",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 90.97376399532097,
+            "macro_f1_pct": 59.696184117202044,
+            "weighted_f1_pct": 89.79807479859112,
+            "balanced_accuracy_pct": 56.83342774095295,
+            "cohen_kappa": 0.5113311439613413,
+            "roc_auc_ovr_macro": 0.8964903656616974,
+            "pr_auc_macro": 0.6406946683911338,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 93.08716298622105,
+                "sensitivity_recall_pct": 97.29062703406379,
+                "specificity_pct": 46.900538170221246,
+                "f1_pct": 95.14248962325452
+              },
+              "S": {
+                "support": 1801,
+                "precision_pct": 18.90547263681592,
+                "sensitivity_recall_pct": 8.43975569128262,
+                "specificity_pct": 98.37357812811814,
+                "f1_pct": 11.66986564299424
+              },
+              "V": {
+                "support": 3216,
+                "precision_pct": 81.75039246467819,
+                "sensitivity_recall_pct": 64.76990049751244,
+                "specificity_pct": 98.79761073617253,
+                "f1_pct": 72.27619708535738
+              }
+            },
+            "confusion_matrix": [
+              [
+                35873,
+                559,
+                440
+              ],
+              [
+                1624,
+                152,
+                25
+              ],
+              [
+                1040,
+                93,
+                2083
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                97.29062703406379,
+                1.5160555435018441,
+                1.1933174224343674
+              ],
+              [
+                90.17212659633537,
+                8.43975569128262,
+                1.38811771238201
+              ],
+              [
+                32.33830845771144,
+                2.8917910447761193,
+                64.76990049751244
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 60,
+            "accuracy_pct": 55.00000000000001,
+            "macro_f1_pct": 50.703298927342644,
+            "weighted_f1_pct": 50.703298927342644,
+            "balanced_accuracy_pct": 54.99999999999999,
+            "cohen_kappa": 0.32499999999999996,
+            "roc_auc_ovr_macro": 0.9125,
+            "pr_auc_macro": 0.8193464133542778,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 46.34146341463415,
+                "sensitivity_recall_pct": 95.0,
+                "specificity_pct": 45.0,
+                "f1_pct": 62.295081967213115
+              },
+              "S": {
+                "support": 20,
+                "precision_pct": 28.57142857142857,
+                "sensitivity_recall_pct": 10.0,
+                "specificity_pct": 87.5,
+                "f1_pct": 14.814814814814813
+              },
+              "V": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 60.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 75.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                19,
+                1,
+                0
+              ],
+              [
+                18,
+                2,
+                0
+              ],
+              [
+                4,
+                4,
+                12
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                95.0,
+                5.0,
+                0.0
+              ],
+              [
+                90.0,
+                10.0,
+                0.0
+              ],
+              [
+                20.0,
+                20.0,
+                60.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 55.00000000000001,
+          "agreement_with_fp32_pct": 100.0,
+          "macs_per_beat": 3244224,
+          "int8_payload_bytes": 61836
+        },
+        "cnn_int8": {
+          "precision": "INT8",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 90.8854353171477,
+            "macro_f1_pct": 59.58207779344268,
+            "weighted_f1_pct": 89.74210255592645,
+            "balanced_accuracy_pct": 56.180233836354034,
+            "cohen_kappa": 0.5021260865929873,
+            "roc_auc_ovr_macro": 0.895961484484903,
+            "pr_auc_macro": 0.6388070770641016,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 92.9865893439652,
+                "sensitivity_recall_pct": 97.40995877630722,
+                "specificity_pct": 46.003587801474985,
+                "f1_pct": 95.14689130837904
+              },
+              "S": {
+                "support": 1801,
+                "precision_pct": 19.187358916478555,
+                "sensitivity_recall_pct": 9.439200444197668,
+                "specificity_pct": 98.21392935541809,
+                "f1_pct": 12.653516933382955
+              },
+              "V": {
+                "support": 3216,
+                "precision_pct": 83.46655448043752,
+                "sensitivity_recall_pct": 61.69154228855721,
+                "specificity_pct": 98.98378713831355,
+                "f1_pct": 70.94582513856606
+              }
+            },
+            "confusion_matrix": [
+              [
+                35917,
+                582,
+                373
+              ],
+              [
+                1611,
+                170,
+                20
+              ],
+              [
+                1098,
+                134,
+                1984
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                97.40995877630722,
+                1.5784334996745497,
+                1.0116077240182253
+              ],
+              [
+                89.45030538589673,
+                9.439200444197668,
+                1.110494169905608
+              ],
+              [
+                34.14179104477612,
+                4.166666666666667,
+                61.691542288557216
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 60,
+            "accuracy_pct": 51.66666666666667,
+            "macro_f1_pct": 46.325836648417294,
+            "weighted_f1_pct": 46.3258366484173,
+            "balanced_accuracy_pct": 51.66666666666667,
+            "cohen_kappa": 0.275,
+            "roc_auc_ovr_macro": 0.9108333333333333,
+            "pr_auc_macro": 0.8110450295860767,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 44.18604651162791,
+                "sensitivity_recall_pct": 95.0,
+                "specificity_pct": 40.0,
+                "f1_pct": 60.317460317460316
+              },
+              "S": {
+                "support": 20,
+                "precision_pct": 16.666666666666664,
+                "sensitivity_recall_pct": 5.0,
+                "specificity_pct": 87.5,
+                "f1_pct": 7.6923076923076925
+              },
+              "V": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 55.00000000000001,
+                "specificity_pct": 100.0,
+                "f1_pct": 70.96774193548387
+              }
+            },
+            "confusion_matrix": [
+              [
+                19,
+                1,
+                0
+              ],
+              [
+                19,
+                1,
+                0
+              ],
+              [
+                5,
+                4,
+                11
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                95.0,
+                5.0,
+                0.0
+              ],
+              [
+                95.0,
+                5.0,
+                0.0
+              ],
+              [
+                25.0,
+                20.0,
+                55.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 51.66666666666667,
+          "agreement_with_fp32_pct": 98.81830552173602,
+          "macs_per_beat": 3244224,
+          "int8_payload_bytes": 61836
+        }
+      }
+    },
+    "binary": {
+      "classes": [
+        "N",
+        "ABNORMAL"
+      ],
+      "training": {
+        "task": "binary",
+        "nc": 2,
+        "seed": 42,
+        "n_train": 36557,
+        "n_val": 10528,
+        "n_test": 41889,
+        "balance_power": 0.75,
+        "class_weights": [
+          0.2741600573062897,
+          1.7258399724960327
+        ],
+        "cnn_train_device": "cuda",
+        "mlp_max_iter": 200,
+        "cnn_epochs_cap": 30,
+        "cnn_best_val_macro_f1_pct": 72.73117848314016,
+        "mlp_logit_offsets": [
+          2.75,
+          0.0
+        ],
+        "cnn_logit_offsets": [
+          0.5,
+          0.0
+        ],
+        "mlp_val_accuracy_pct": 88.0129179331307,
+        "mlp_test_accuracy_pct": 86.17298097352527,
+        "cnn_val_accuracy_pct": 86.0372340425532,
+        "cnn_test_accuracy_pct": 92.31063047578122,
+        "mlp_n_iter": 21,
+        "cnn_params": 60674,
+        "mlp_params": 91393
+      },
+      "models": {
+        "mlp_fp32": {
+          "precision": "FP32",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 86.17298097352527,
+            "macro_f1_pct": 70.06672708796509,
+            "weighted_f1_pct": 86.76424775462695,
+            "balanced_accuracy_pct": 72.06711219605566,
+            "cohen_kappa": 0.40227285282796743,
+            "roc_auc_ovr_macro": 0.8389729935576385,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 93.47582811101164,
+                "sensitivity_recall_pct": 90.6161857235843,
+                "specificity_pct": 53.51803866852701,
+                "f1_pct": 92.023796408505
+              },
+              "ABNORMAL": {
+                "support": 5017,
+                "precision_pct": 43.69406021155411,
+                "sensitivity_recall_pct": 53.51803866852701,
+                "specificity_pct": 90.6161857235843,
+                "f1_pct": 48.10965776742519
+              }
+            },
+            "confusion_matrix": [
+              [
+                33412,
+                3460
+              ],
+              [
+                2332,
+                2685
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                90.6161857235843,
+                9.383814276415709
+              ],
+              [
+                46.481961331472995,
+                53.518038668527005
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 40,
+            "accuracy_pct": 72.5,
+            "macro_f1_pct": 70.25016903313049,
+            "weighted_f1_pct": 70.25016903313049,
+            "balanced_accuracy_pct": 72.5,
+            "cohen_kappa": 0.44999999999999996,
+            "roc_auc_ovr_macro": 0.9425,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 64.51612903225806,
+                "sensitivity_recall_pct": 100.0,
+                "specificity_pct": 45.0,
+                "f1_pct": 78.43137254901961
+              },
+              "ABNORMAL": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 45.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 62.06896551724138
+              }
+            },
+            "confusion_matrix": [
+              [
+                20,
+                0
+              ],
+              [
+                11,
+                9
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                100.0,
+                0.0
+              ],
+              [
+                55.0,
+                45.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 72.5,
+          "agreement_with_fp32_pct": 100.0,
+          "macs_per_beat": 91264,
+          "int8_payload_bytes": 100592
+        },
+        "mlp_int8": {
+          "precision": "INT8",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 86.17059371195302,
+            "macro_f1_pct": 70.09556044464702,
+            "weighted_f1_pct": 86.76885377396562,
+            "balanced_accuracy_pct": 72.12602666230974,
+            "cohen_kappa": 0.40287258122838143,
+            "roc_auc_ovr_macro": 0.8380093979017662,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 93.49268101542164,
+                "sensitivity_recall_pct": 90.5944890431764,
+                "specificity_pct": 53.65756428144309,
+                "f1_pct": 92.02077106375945
+              },
+              "ABNORMAL": {
+                "support": 5017,
+                "precision_pct": 43.701298701298704,
+                "sensitivity_recall_pct": 53.65756428144309,
+                "specificity_pct": 90.5944890431764,
+                "f1_pct": 48.17034982553458
+              }
+            },
+            "confusion_matrix": [
+              [
+                33404,
+                3468
+              ],
+              [
+                2325,
+                2692
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                90.5944890431764,
+                9.405510956823607
+              ],
+              [
+                46.34243571855691,
+                53.65756428144309
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 40,
+            "accuracy_pct": 72.5,
+            "macro_f1_pct": 70.25016903313049,
+            "weighted_f1_pct": 70.25016903313049,
+            "balanced_accuracy_pct": 72.5,
+            "cohen_kappa": 0.44999999999999996,
+            "roc_auc_ovr_macro": 0.9325,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 64.51612903225806,
+                "sensitivity_recall_pct": 100.0,
+                "specificity_pct": 45.0,
+                "f1_pct": 78.43137254901961
+              },
+              "ABNORMAL": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 45.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 62.06896551724138
+              }
+            },
+            "confusion_matrix": [
+              [
+                20,
+                0
+              ],
+              [
+                11,
+                9
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                100.0,
+                0.0
+              ],
+              [
+                55.0,
+                45.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 72.5,
+          "agreement_with_fp32_pct": 99.37215020649812,
+          "macs_per_beat": 91264,
+          "int8_payload_bytes": 100592
+        },
+        "cnn_fp32": {
+          "precision": "FP32",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 92.31063047578122,
+            "macro_f1_pct": 77.3189370172265,
+            "weighted_f1_pct": 91.34173461889026,
+            "balanced_accuracy_pct": 72.29027998231918,
+            "cohen_kappa": 0.5500429794434647,
+            "roc_auc_ovr_macro": 0.862488654867657,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 93.06170501369232,
+                "sensitivity_recall_pct": 98.61683662399653,
+                "specificity_pct": 45.96372334064181,
+                "f1_pct": 95.75877279610245
+              },
+              "ABNORMAL": {
+                "support": 5017,
+                "precision_pct": 81.88920454545455,
+                "sensitivity_recall_pct": 45.96372334064181,
+                "specificity_pct": 98.61683662399653,
+                "f1_pct": 58.87910123835057
+              }
+            },
+            "confusion_matrix": [
+              [
+                36362,
+                510
+              ],
+              [
+                2711,
+                2306
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                98.61683662399653,
+                1.3831633760034714
+              ],
+              [
+                54.03627665935818,
+                45.96372334064182
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 40,
+            "accuracy_pct": 67.5,
+            "macro_f1_pct": 63.66177498252969,
+            "weighted_f1_pct": 63.66177498252969,
+            "balanced_accuracy_pct": 67.5,
+            "cohen_kappa": 0.35,
+            "roc_auc_ovr_macro": 0.8574999999999999,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 60.60606060606061,
+                "sensitivity_recall_pct": 100.0,
+                "specificity_pct": 35.0,
+                "f1_pct": 75.47169811320755
+              },
+              "ABNORMAL": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 35.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 51.85185185185185
+              }
+            },
+            "confusion_matrix": [
+              [
+                20,
+                0
+              ],
+              [
+                13,
+                7
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                100.0,
+                0.0
+              ],
+              [
+                65.0,
+                35.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 67.5,
+          "agreement_with_fp32_pct": 100.0,
+          "macs_per_beat": 3244160,
+          "int8_payload_bytes": 61768
+        },
+        "cnn_int8": {
+          "precision": "INT8",
+          "full_ds2": {
+            "n": 41889,
+            "accuracy_pct": 92.25572345961946,
+            "macro_f1_pct": 77.43810687508702,
+            "weighted_f1_pct": 91.3425807991534,
+            "balanced_accuracy_pct": 72.62932412959314,
+            "cohen_kappa": 0.5520173493296416,
+            "roc_auc_ovr_macro": 0.8627286124983691,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 36872,
+                "precision_pct": 93.15265373164972,
+                "sensitivity_recall_pct": 98.43783901063138,
+                "specificity_pct": 46.82080924855491,
+                "f1_pct": 95.72234822511736
+              },
+              "ABNORMAL": {
+                "support": 5017,
+                "precision_pct": 80.3076923076923,
+                "sensitivity_recall_pct": 46.82080924855491,
+                "specificity_pct": 98.43783901063138,
+                "f1_pct": 59.15386552505666
+              }
+            },
+            "confusion_matrix": [
+              [
+                36296,
+                576
+              ],
+              [
+                2668,
+                2349
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                98.43783901063138,
+                1.5621609893686266
+              ],
+              [
+                53.179190751445084,
+                46.820809248554916
+              ]
+            ]
+          },
+          "embedded_subset_60": {
+            "n": 40,
+            "accuracy_pct": 67.5,
+            "macro_f1_pct": 63.66177498252969,
+            "weighted_f1_pct": 63.66177498252969,
+            "balanced_accuracy_pct": 67.5,
+            "cohen_kappa": 0.35,
+            "roc_auc_ovr_macro": 0.8625,
+            "pr_auc_macro": NaN,
+            "per_class": {
+              "N": {
+                "support": 20,
+                "precision_pct": 60.60606060606061,
+                "sensitivity_recall_pct": 100.0,
+                "specificity_pct": 35.0,
+                "f1_pct": 75.47169811320755
+              },
+              "ABNORMAL": {
+                "support": 20,
+                "precision_pct": 100.0,
+                "sensitivity_recall_pct": 35.0,
+                "specificity_pct": 100.0,
+                "f1_pct": 51.85185185185185
+              }
+            },
+            "confusion_matrix": [
+              [
+                20,
+                0
+              ],
+              [
+                13,
+                7
+              ]
+            ],
+            "confusion_matrix_normalized_pct": [
+              [
+                100.0,
+                0.0
+              ],
+              [
+                65.0,
+                35.0
+              ]
+            ]
+          },
+          "embedded_subset_60_accuracy_pct": 67.5,
+          "agreement_with_fp32_pct": 99.52493494712216,
+          "macs_per_beat": 3244160,
+          "int8_payload_bytes": 61768
+        }
+      }
+    }
+  },
+  "footprint": {
+    "mlp_int8_payload_bytes": 100664,
+    "cnn_int8_payload_bytes": 61836,
+    "mlp_macs_per_beat": 91328,
+    "cnn_macs_per_beat": 3244224
+  },
+  "device_capture": {
+    "status": "PENDING",
+    "reason": "No ESP32-S3 serial port was available in this session.",
+    "how_to": [
+      "Connect the ESP32-S3-N16R8 over USB.",
+      "Build/flash: see esp32_deploy/README_DEPLOY.md.",
+      "Capture: python esp32_com6_kit/capture_com6.py --port COMx --out esp32_deploy/device_logs/<model>_run1.csv (x3)",
+      "Analyze: python esp32_com6_kit/analysis/analyze_logs.py --logs esp32_deploy/device_logs --out esp32_deploy/results/device_summary"
+    ],
+    "firmware_binaries": []
+  },
+  "notes": [
+    "INT8 uses per-output-channel symmetric weight quantization and training-only calibrated activation scales (max_abs/127).",
+    "The 2D-CNN input is a 2x32x32 log-magnitude STFT (n_fft=64, hop=16).",
+    "Accuracy on the small 60-beat embedded subset is only a sanity check; the full-DS2 result is the meaningful performance number.",
+    "Metrics come from exact firmware kernels on host; ESP32 latency, heap, and power require physical capture (device_capture is null here)."
+  ]
+}

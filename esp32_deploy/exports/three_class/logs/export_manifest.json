@@ -1,0 +1,65 @@
+{
+  "task": "three_class",
+  "seed": 42,
+  "select_seed": 20261210,
+  "n_per_class": 20,
+  "n_beats": 60,
+  "class_counts": {
+    "0": 20,
+    "1": 20,
+    "2": 20
+  },
+  "mlp_checkpoint": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\artifacts\\three_class\\mlp.joblib",
+  "cnn_checkpoint": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\artifacts\\three_class\\cnn.pt",
+  "mlp_checkpoint_sha256": "47a0d6440b1f2418b50d1a35d55132fe8e229f5ed9868905329f00a3a02bc991",
+  "cnn_checkpoint_sha256": "035681e56080e3159a947d76d4b9319623764aa143a6542633a41a6e7b89dfc6",
+  "cnn_preprocess_json": null,
+  "mlp_origin": "user-supplied",
+  "cnn_origin": "user-supplied",
+  "checkpoint_protocol": "user-supplied checkpoint(s); see preprocessing provenance below",
+  "cnn_preprocessing": "legacy Part-D raw z-norm + fitted second ~0/1 lead norm -> n_fft=64 hop=16 periodic Hann center=False -> 33x17 |STFT| -> log1p -> bilinear 32x32 (align_corners=False) -> train spectrogram z-norm",
+  "mlp_preprocessing": "flatten 648 -> train median-impute -> train z-scale",
+  "calibration_beats": 4096,
+  "mlp_num_outputs": 3,
+  "mlp_binary_single_sigmoid_expanded_to_two_logits": false,
+  "mlp_activation_maxima": [
+    15.065485000610352,
+    57.654136657714844,
+    54.969757080078125
+  ],
+  "cnn_activation_maxima": [
+    7.445923328399658,
+    23.5670166015625,
+    11.831117630004883,
+    9.967162132263184,
+    4.390553951263428
+  ],
+  "mlp_activation_scales": [
+    0.1186258661465382,
+    0.45396957998200665,
+    0.432832732914001
+  ],
+  "cnn_activation_scales": [
+    0.058629317546454,
+    0.18556705985482283,
+    0.09315840653547151,
+    0.0784815915926235,
+    0.03457129095483014
+  ],
+  "lead_mean": [
+    -0.44523513317108154,
+    -0.2262655347585678
+  ],
+  "lead_inv_std": [
+    2.022286891937256,
+    2.5186400413513184
+  ],
+  "spec_mean": [
+    0.34566834568977356,
+    0.33992043137550354
+  ],
+  "spec_inv_std": [
+    1.3894249200820923,
+    1.4131286144256592
+  ]
+}

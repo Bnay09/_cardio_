@@ -1,0 +1,64 @@
+{
+  "task": "binary",
+  "seed": 42,
+  "select_seed": 20261210,
+  "n_per_class": 20,
+  "n_beats": 40,
+  "class_counts": {
+    "0": 20,
+    "1": 20
+  },
+  "mlp_checkpoint": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\artifacts\\binary\\mlp.joblib",
+  "cnn_checkpoint": "D:\\Files\\ResearchPapers\\ECG\\CARDIO\\esp32_deploy\\artifacts\\binary\\cnn.pt",
+  "mlp_checkpoint_sha256": "886d98a6dd93713fe26482b400f3713bc77ee9dd6cb9d06f55bd909d772b9ea3",
+  "cnn_checkpoint_sha256": "0b69156342eb810f9d382652b441c75b233f8ab0fd1ee110793239144056795c",
+  "cnn_preprocess_json": null,
+  "mlp_origin": "user-supplied",
+  "cnn_origin": "user-supplied",
+  "checkpoint_protocol": "user-supplied checkpoint(s); see preprocessing provenance below",
+  "cnn_preprocessing": "legacy Part-D raw z-norm + fitted second ~0/1 lead norm -> n_fft=64 hop=16 periodic Hann center=False -> 33x17 |STFT| -> log1p -> bilinear 32x32 (align_corners=False) -> train spectrogram z-norm",
+  "mlp_preprocessing": "flatten 648 -> train median-impute -> train z-scale",
+  "calibration_beats": 4096,
+  "mlp_num_outputs": 2,
+  "mlp_binary_single_sigmoid_expanded_to_two_logits": true,
+  "mlp_activation_maxima": [
+    15.065485000610352,
+    67.1622543334961,
+    45.489891052246094
+  ],
+  "cnn_activation_maxima": [
+    7.445923328399658,
+    22.19890785217285,
+    12.410348892211914,
+    8.910605430603027,
+    2.9212841987609863
+  ],
+  "mlp_activation_scales": [
+    0.1186258661465382,
+    0.5288366482952448,
+    0.3581881185216228
+  ],
+  "cnn_activation_scales": [
+    0.058629317546454,
+    0.17479455001710906,
+    0.09771928261584184,
+    0.07016224748506321,
+    0.023002237785519578
+  ],
+  "lead_mean": [
+    -0.44523513317108154,
+    -0.2262655347585678
+  ],
+  "lead_inv_std": [
+    2.022286891937256,
+    2.5186400413513184
+  ],
+  "spec_mean": [
+    0.34566834568977356,
+    0.33992043137550354
+  ],
+  "spec_inv_std": [
+    1.3894249200820923,
+    1.4131286144256592
+  ]
+}

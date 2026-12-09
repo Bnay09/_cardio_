@@ -35,3 +35,10 @@ __pycache__/
 
 # Generated experiment outputs
 outputs/
+esp32_deploy/artifacts/test_data/
+.pio/
+esp32_deploy/*.log
+esp32_deploy_build_dataset.log
+esp32_deploy/host_eval/eval_host_*.exe
+esp32_deploy/host_eval/*.o
+*.exe
