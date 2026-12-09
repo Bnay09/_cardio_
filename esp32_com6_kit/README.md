@@ -100,6 +100,21 @@ python analysis\analyze_logs.py --logs logs --out analysis\summary
   weight scales and training-calibrated activation scales (`max_abs/127`).
   Do not type on-device numbers into the manuscript by hand.
 
+## Arduino IDE deployment (separate 2D-CNN and MLP folders)
+- `arduino_ide/cnn2d_esp32s3/cnn2d_esp32s3.ino` — self-contained 2D-CNN
+  sketch (on-device STFT + FP32/INT8 inference).
+- `arduino_ide/mlp_esp32s3/mlp_esp32s3.ino` — self-contained 648-D MLP sketch
+  (median-impute/z-scale preprocessing + FP32/INT8 inference).
+- Export authentic headers first, then run
+  `python arduino_ide\prepare_sketches.py` to copy them into both sketch folders.
+  The script writes SHA-256 manifests and refuses to invent missing weights.
+- Arduino IDE board settings, capture procedure, memory/flash estimates, and
+  limitations are in `arduino_ide/README.md`; the detailed FP32/INT8/PSRAM/
+  dual-model verdict is in `arduino_ide/FEASIBILITY.md`.
+- Arduino `.ino` host syntax/runtime checks passed in the preparation sandbox;
+  physical latency, RAM, agreement, recall, and power remain
+  **[PENDING: COM6 capture]**.
+
 ## Failure handling
 If compilation/flashing/capture fails, stop after at most three documented
 fixes and preserve the exact error text. Do not substitute another board,
